@@ -915,6 +915,12 @@ export class ThreeRenderer implements Renderer3D {
     let last = performance.now();
     const loop = (now: number): void => {
       const delta = now - last;
+      // Cadence plafonnee au profil : dessiner plus vite que la cible ne
+      // sert a rien et affame le fil principal sur les machines faibles.
+      if (delta < 1000 / this.profile.targetFps - 1) {
+        this.frame = requestAnimationFrame(loop);
+        return;
+      }
       last = now;
       // Une duree nulle ou negative n a pas de sens : elle fausserait la moyenne.
       if (delta > 0 && delta < 2000) this.frameTimes.push(delta);

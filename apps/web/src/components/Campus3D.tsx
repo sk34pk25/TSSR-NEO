@@ -299,6 +299,10 @@ export function Campus3D({
   useEffect(() => {
     if (status !== 'pret') return undefined;
     let last = performance.now();
+    // Etiquettes et statistiques a cadence reduite : les mettre a jour a
+    // chaque image force un rendu React par image et sature le fil principal.
+    let dernieresEtiquettes = 0;
+    let dernieresStats = 0;
     const loop = (now: number): void => {
       const renderer = rendererRef.current;
       if (renderer) {
@@ -306,7 +310,12 @@ export function Campus3D({
         const camera = controllerRef.current.update(input, now - last);
         renderer.setCamera(reduceMotion ? { ...camera, transitionMs: 0 } : camera);
 
-        setLabels(etiquettesVisibles(renderer, scene, camera, canvasRef.current, modeRef.current));
+        if (now - dernieresEtiquettes >= 100) {
+          dernieresEtiquettes = now;
+          setLabels(
+            etiquettesVisibles(renderer, scene, camera, canvasRef.current, modeRef.current),
+          );
+        }
 
         /*
          * Approche : on ne propose un objet que si le joueur est pres et le
@@ -404,7 +413,10 @@ export function Campus3D({
               : (AMBIANCE_SONORE[zoneCourante.ambiance] ?? 'neutre'),
           );
         }
-        setStats(renderer.stats());
+        if (now - dernieresStats >= 500) {
+          dernieresStats = now;
+          setStats(renderer.stats());
+        }
       }
       last = now;
       rafRef.current = requestAnimationFrame(loop);

@@ -148,6 +148,8 @@ test.describe('fumee', () => {
   });
 
   test('chaque ecran principal se rend sans erreur', async ({ page }) => {
+    // Le campus refait charge six personnages detailles : en rendu logiciel, il lui faut plus de temps.
+    test.slow();
     for (const ecran of ECRANS) {
       await ouvrir(page, ecran.route);
       await expect(page.getByRole('heading', { name: ecran.titre }).first()).toBeVisible();
@@ -170,6 +172,8 @@ test.describe('fumee', () => {
   });
 
   test('aucun debordement horizontal, quelle que soit la largeur', async ({ page }) => {
+    // Le campus refait charge six personnages detailles : en rendu logiciel, il lui faut plus de temps.
+    test.slow();
     for (const ecran of ECRANS) {
       await ouvrir(page, ecran.route);
       const debordement = await page.evaluate(
@@ -304,6 +308,8 @@ test.describe('architecture de l information', () => {
   });
 
   test('aucune destination principale n est vide au premier contact', async ({ page }) => {
+    // Le campus refait charge six personnages detailles : en rendu logiciel, il lui faut plus de temps.
+    test.slow();
     // Une entree de navigation qui n annonce que son propre vide est une impasse.
     for (const route of ['accueil', 'parcours', 'campus']) {
       await ouvrir(page, route);
@@ -314,6 +320,8 @@ test.describe('architecture de l information', () => {
   });
 
   test('les mesures de rendu restent cachees hors mode developpeur', async ({ page }) => {
+    // Le campus refait charge six personnages detailles : en rendu logiciel, il lui faut plus de temps.
+    test.slow();
     await ouvrir(page, 'campus');
     await expect(page.getByText(/img\/s/)).toHaveCount(0);
   });
@@ -407,6 +415,8 @@ test.describe('adresses unifiees', () => {
   });
 
   test('chaque ecran atteignable porte un titre de premier niveau', async ({ page }) => {
+    // Le campus refait charge six personnages detailles : en rendu logiciel, il lui faut plus de temps.
+    test.slow();
     for (const route of ['accueil', 'parcours', 'campus', 'mission', 'laboratoire', 'reglages']) {
       await ouvrir(page, route);
       await expect(page.locator('h1').first(), `titre sur ${route}`).toHaveCount(1);

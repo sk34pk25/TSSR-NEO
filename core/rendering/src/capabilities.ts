@@ -135,6 +135,12 @@ export const QUALITY_PROFILES: Record<Exclude<GraphicsQuality, 'auto'>, QualityP
 
 /** Profil deduit des capacites reelles de la machine. */
 export function autoProfile(capabilities: RenderCapabilities): QualityProfile {
+  // Rendu purement logiciel (SwiftShader, llvmpipe) : aucun pilote graphique,
+  // le processeur dessine tout. Sans allegement franc, la scene detaillee
+  // sature le fil principal et l interface ne repond plus, clics compris.
+  if (/swiftshader|llvmpipe|software/i.test(capabilities.rendererName ?? '')) {
+    return { ...QUALITY_PROFILES.performance, pixelRatio: 0.6, targetFps: 20 };
+  }
   const cores = capabilities.cores ?? 4;
   const memory = capabilities.deviceMemoryGb ?? 4;
   if (!capabilities.webgl2 && !capabilities.webgpu) return QUALITY_PROFILES.performance;

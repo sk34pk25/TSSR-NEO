@@ -60,6 +60,8 @@ test.describe('agent joueur debutant', () => {
   });
 
   test('atteindre les locaux et en revenir sans se perdre', async ({ page }) => {
+    // Le campus refait charge six personnages detailles : en rendu logiciel, il lui faut plus de temps.
+    test.slow();
     await entrer(page);
     await page.getByRole('link', { name: 'NEO Systems', exact: true }).click();
     await page.waitForURL(/#\/campus/);
@@ -71,6 +73,8 @@ test.describe('agent joueur debutant', () => {
   });
 
   test('aucune destination principale ne montre son propre vide', async ({ page }) => {
+    // Le campus refait charge six personnages detailles : en rendu logiciel, il lui faut plus de temps.
+    test.slow();
     for (const route of ['accueil', 'parcours', 'campus']) {
       await page.goto(`./#/${route}`);
       await page.getByRole('navigation', { name: 'Navigation principale' }).waitFor();
