@@ -139,7 +139,13 @@ export function autoProfile(capabilities: RenderCapabilities): QualityProfile {
   // le processeur dessine tout. Sans allegement franc, la scene detaillee
   // sature le fil principal et l interface ne repond plus, clics compris.
   if (/swiftshader|llvmpipe|software/i.test(capabilities.rendererName ?? '')) {
-    return { ...QUALITY_PROFILES.performance, pixelRatio: 0.6, targetFps: 20 };
+    return {
+      ...QUALITY_PROFILES.performance,
+      pixelRatio: 0.5,
+      targetFps: 15,
+      maxInstances: 2500,
+      drawDistance: 0.35,
+    };
   }
   const cores = capabilities.cores ?? 4;
   const memory = capabilities.deviceMemoryGb ?? 4;

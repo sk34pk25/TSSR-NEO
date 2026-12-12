@@ -318,7 +318,7 @@ export const trainingLabScenario: ScenarioFactory = {
         },
         {
           id: 'npc-yanis',
-          name: 'Yanis Berger',
+          name: 'Yanis Delorme',
           role: 'colleague',
           department: 'Infrastructure',
           temperament: 'precise',
