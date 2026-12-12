@@ -766,7 +766,8 @@ export class ThreeRenderer implements Renderer3D {
    *
    * Le changement d animation se fait en fondu : un passage instantane de la
    * marche a l arret se voit immediatement comme un defaut. La duree reste
-   * courte, de l ordre d un quart de seconde.
+   * courte, de l ordre d une demi-seconde : assez pour qu un corps change
+   * d appui sans glisser, assez peu pour ne pas sembler en retard.
    */
   deplacerModele(
     nodeId: string,
@@ -788,7 +789,7 @@ export class ThreeRenderer implements Renderer3D {
     const suivante = mixeur.clipAction(clip);
     suivante.reset().play();
     if (pilote.actionCourante) {
-      pilote.actionCourante.crossFadeTo(suivante, 0.28, false);
+      pilote.actionCourante.crossFadeTo(suivante, 0.45, false);
     }
     pilote.actionCourante = suivante;
     pilote.animation = animation;

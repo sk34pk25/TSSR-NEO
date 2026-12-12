@@ -170,6 +170,7 @@ export class NpcRuntime {
           gens.attente = arrivee?.pause ?? 6;
           gens.etat = arrivee?.activite === 'assis' ? 'sitting' : 'idle';
           gens.activite = arrivee?.activite ?? gens.spec.activite;
+          if (arrivee?.orientation !== undefined) gens.orientationVoulue = arrivee.orientation;
           gens.dernierPointSur = gens.position;
         }
         continue;

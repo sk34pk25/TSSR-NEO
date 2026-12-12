@@ -102,6 +102,13 @@ export interface Etape {
   /** Temps passe sur place avant de repartir, en secondes simulees. */
   pause: number;
   activite: NpcActivite;
+  /**
+   * Direction vers laquelle se tourner une fois arrive.
+   *
+   * Sans elle, la personne garde le cap de sa marche : un technicien
+   * travaillerait alors dos a la baie qu il est venu reparer.
+   */
+  orientation?: number;
 }
 
 /*
@@ -151,7 +158,8 @@ function construire(): readonly NpcSpec[] {
     role: 'utilisateur',
     zoneId: 'offices',
     position: auPoste('offices', -3.1, 0.5),
-    orientation: Math.PI,
+    // Face a son ecran : le bureau et le moniteur sont devant elle.
+    orientation: 0,
     activite: 'assis',
     asset: 'personne-b',
     dialogue: {
@@ -182,13 +190,13 @@ function construire(): readonly NpcSpec[] {
     role: 'utilisateur',
     zoneId: 'offices',
     position: auPoste('offices', 2.1, 0.5),
-    orientation: Math.PI,
+    orientation: 0,
     activite: 'assis',
     asset: 'personne-c',
     itineraire: [
-      { nom: 'son poste', point: auPoste('offices', 2.1, 0.5), pause: 40, activite: 'assis' },
-      { nom: 'espace detente', point: dans('personal-space', 0, 2.4), pause: 16, activite: 'debout' },
-      { nom: 'son poste', point: auPoste('offices', 2.1, 0.5), pause: 30, activite: 'assis' },
+      { nom: 'son poste', point: auPoste('offices', 2.1, 0.5), pause: 40, activite: 'assis', orientation: 0 },
+      { nom: 'espace detente', point: dans('personal-space', 0, 2.4), pause: 16, activite: 'veille' },
+      { nom: 'son poste', point: auPoste('offices', 2.1, 0.5), pause: 30, activite: 'assis', orientation: 0 },
     ],
     dialogue: {
       ouverture:
@@ -207,8 +215,9 @@ function construire(): readonly NpcSpec[] {
     nom: 'Yanis Delorme',
     role: 'technicien',
     zoneId: 'network-room',
-    position: dans('network-room', 1.9, 3.4),
-    orientation: Math.PI / 2,
+    position: dans('network-room', -3, -0.8),
+    // Face aux baies, au fond de la salle.
+    orientation: 0,
     activite: 'ronde',
     asset: 'personne-d',
     /*
@@ -218,10 +227,10 @@ function construire(): readonly NpcSpec[] {
      */
     itineraire: [
       // A chaque arret il intervient sur l equipement, il ne fait pas que passer.
-      { nom: 'baie de brassage', point: dans('network-room', 1.9, 3.4), pause: 14, activite: 'travail' },
+      { nom: 'baie de brassage', point: dans('network-room', -3, -0.8), pause: 14, activite: 'travail', orientation: 0 },
       { nom: 'couloir', point: campusNavigation().pointSur([-12, 0, 0]) ?? [-12, 0, 0], pause: 3, activite: 'ronde' },
       { nom: 'supervision', point: dans('command-center', -1.2, 3.2), pause: 10, activite: 'veille' },
-      { nom: 'salle machine', point: dans('datacenter', 0, 3.6), pause: 12, activite: 'travail' },
+      { nom: 'salle machine', point: dans('datacenter', 0, 3.6), pause: 12, activite: 'veille' },
     ],
     dialogue: {
       ouverture:
