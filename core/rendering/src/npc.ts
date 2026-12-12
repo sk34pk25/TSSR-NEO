@@ -21,7 +21,14 @@ export type NpcRole =
   | 'responsable'
   | 'formateur';
 
-export type NpcActivite = 'assis' | 'debout' | 'ronde';
+/**
+ * Ce que fait la personne a son poste.
+ *
+ * Chaque activite correspond a un mouvement capture sur un vrai acteur :
+ * travailler assis a son bureau, intervenir debout sur un equipement,
+ * surveiller les alentours ou expliquer quelque chose a quelqu un.
+ */
+export type NpcActivite = 'assis' | 'debout' | 'ronde' | 'travail' | 'veille' | 'parole';
 
 export interface NpcDialogue {
   /** Ce que dit le personnage quand on l aborde. */
@@ -118,7 +125,8 @@ function construire(): readonly NpcSpec[] {
     zoneId: 'reception',
     position: dans('reception', -1.4, -2.4),
     orientation: 0,
-    activite: 'debout',
+    // Elle accueille : elle garde un oeil sur l entree et le hall.
+    activite: 'veille',
     asset: 'personne-a',
     dialogue: {
       ouverture:
@@ -209,10 +217,11 @@ function construire(): readonly NpcSpec[] {
      * qui valait l origine du monde a disparu.
      */
     itineraire: [
-      { nom: 'baie de brassage', point: dans('network-room', 1.9, 3.4), pause: 14, activite: 'debout' },
+      // A chaque arret il intervient sur l equipement, il ne fait pas que passer.
+      { nom: 'baie de brassage', point: dans('network-room', 1.9, 3.4), pause: 14, activite: 'travail' },
       { nom: 'couloir', point: campusNavigation().pointSur([-12, 0, 0]) ?? [-12, 0, 0], pause: 3, activite: 'ronde' },
-      { nom: 'supervision', point: dans('command-center', -1.2, 3.2), pause: 10, activite: 'debout' },
-      { nom: 'salle machine', point: dans('datacenter', 0, 3.6), pause: 12, activite: 'debout' },
+      { nom: 'supervision', point: dans('command-center', -1.2, 3.2), pause: 10, activite: 'veille' },
+      { nom: 'salle machine', point: dans('datacenter', 0, 3.6), pause: 12, activite: 'travail' },
     ],
     dialogue: {
       ouverture:
@@ -264,7 +273,8 @@ function construire(): readonly NpcSpec[] {
     zoneId: 'training-lab',
     position: dans('training-lab', 0, 1.2),
     orientation: 0,
-    activite: 'debout',
+    // Il anime le laboratoire : il explique, il ne reste pas les bras ballants.
+    activite: 'parole',
     asset: 'personne-f',
     dialogue: {
       ouverture:
@@ -296,9 +306,20 @@ export function npcsDeLaZone(zoneId: string): NpcSpec[] {
 
 /** Animation correspondant a une activite. */
 export function animationPour(activite: NpcActivite): string {
-  if (activite === 'assis') return 'sit';
-  if (activite === 'ronde') return 'walk';
-  return 'idle';
+  switch (activite) {
+    case 'assis':
+      return 'sit';
+    case 'ronde':
+      return 'walk';
+    case 'travail':
+      return 'work';
+    case 'veille':
+      return 'look';
+    case 'parole':
+      return 'talk';
+    case 'debout':
+      return 'idle';
+  }
 }
 
 /**

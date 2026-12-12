@@ -1,5 +1,5 @@
 import { campusNavigation } from './campus.ts';
-import { animationPour, npcs, type NpcSpec } from './npc.ts';
+import { animationPour, npcs, type NpcActivite, type NpcSpec } from './npc.ts';
 import type { Vec3 } from './scene3d.ts';
 
 /**
@@ -56,6 +56,14 @@ interface Interne {
   dernierPointSur: Vec3;
   /** Echecs consecutifs de deplacement, avant de renoncer a la destination. */
   blocages: number;
+  /**
+   * Ce que la personne fait la ou elle se trouve.
+   *
+   * Il vient de la destination atteinte, pas seulement du personnage : un
+   * technicien intervient sur la baie de brassage, puis surveille les ecrans
+   * de la supervision. Un seul geste pour toute la tournee sonnerait faux.
+   */
+  activite: NpcActivite;
 }
 
 function distancePlane(a: Vec3, b: Vec3): number {
@@ -95,6 +103,7 @@ export class NpcRuntime {
         attente: 2 + liste.indexOf(spec) * 1.7,
         dernierPointSur: sur,
         blocages: 0,
+        activite: spec.itineraire?.[0]?.activite ?? spec.activite,
       };
     });
   }
@@ -110,7 +119,10 @@ export class NpcRuntime {
 
       // Un personnage sans itineraire reste a son poste.
       if (etapes.length < 2) {
-        gens.etat = gens.spec.activite === 'assis' ? 'sitting' : 'idle';
+        // Une conversation en cours ne doit pas etre effacee par la routine.
+        if (gens.etat !== 'interacting') {
+          gens.etat = gens.spec.activite === 'assis' ? 'sitting' : 'idle';
+        }
         continue;
       }
 
@@ -157,6 +169,7 @@ export class NpcRuntime {
           gens.chemin = [];
           gens.attente = arrivee?.pause ?? 6;
           gens.etat = arrivee?.activite === 'assis' ? 'sitting' : 'idle';
+          gens.activite = arrivee?.activite ?? gens.spec.activite;
           gens.dernierPointSur = gens.position;
         }
         continue;
@@ -215,7 +228,7 @@ export class NpcRuntime {
       position: gens.position,
       orientation: gens.orientation,
       etat: gens.etat,
-      animation: animationDeLEtat(gens.etat, gens.spec),
+      animation: animationDeLEtat(gens.etat, gens.spec, gens.activite),
       destination: gens.spec.itineraire?.[gens.etape]?.nom,
     }));
   }
@@ -230,15 +243,26 @@ export class NpcRuntime {
       // On ne s en va pas au milieu d une phrase.
       gens.attente = Math.max(gens.attente, 6);
     } else if (gens.etat === 'interacting') {
-      gens.etat = 'idle';
+      // La conversation finie, chacun reprend ce qu il faisait : assis reste assis.
+      gens.etat = gens.activite === 'assis' ? 'sitting' : 'idle';
     }
   }
 }
 
-/** Animation correspondant a l etat courant. */
-export function animationDeLEtat(etat: EtatNpc, spec: NpcSpec): string {
+/**
+ * Animation correspondant a l etat courant.
+ *
+ * Quelqu un qu on aborde se tourne vers la conversation et parle, avec les
+ * gestes qui l accompagnent. Une personne assise reste assise pour repondre.
+ */
+export function animationDeLEtat(
+  etat: EtatNpc,
+  spec: NpcSpec,
+  activite: NpcActivite = spec.activite,
+): string {
   if (etat === 'walking') return 'walk';
   if (etat === 'sitting') return 'sit';
-  if (etat === 'interacting') return 'emote-yes';
-  return animationPour(spec.activite === 'ronde' ? 'debout' : spec.activite);
+  if (etat === 'interacting') return activite === 'assis' ? 'sit' : 'talk';
+  // A l arret, la ronde n est plus une marche : la personne se tient debout.
+  return animationPour(activite === 'ronde' ? 'debout' : activite);
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as clonerAvecSquelette } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { assetById, type AssetSpec } from './asset-registry.ts';
 import type { QualityProfile } from './capabilities.ts';
 import {
@@ -50,9 +51,23 @@ class ChargeurDeModeles {
         `${this.base}assets/3d/${asset.fichier}`,
         (gltf) => {
           const racine = gltf.scene;
-          normaliser(racine, asset);
+          // Un fichier de mouvements n a pas de geometrie : rien a mettre a l echelle.
+          if (asset.category !== 'animations') normaliser(racine, asset);
           if (gltf.animations.length > 0) this.animations.set(assetId, gltf.animations);
-          resolve(racine);
+          if (asset.clipsDe === undefined) {
+            resolve(racine);
+            return;
+          }
+          /*
+           * Les clips partages arrivent avant que le modele soit declare pret :
+           * sans eux, le personnage apparaitrait fige dans sa pose de repos.
+           * S ils manquent, le personnage reste visible, simplement immobile.
+           */
+          void this.charger(asset.clipsDe).then(() => {
+            const partages = this.animations.get(asset.clipsDe ?? '');
+            if (partages && !this.animations.has(assetId)) this.animations.set(assetId, partages);
+            resolve(racine);
+          });
         },
         undefined,
         () => {
@@ -353,8 +368,29 @@ export class ThreeRenderer implements Renderer3D {
     groupe.name = node.id;
     groupe.userData.node = node;
 
+    /*
+     * Un personnage articule ne se copie pas comme un meuble : une copie
+     * ordinaire garderait les os de l original, et toutes les copies bougeraient
+     * ensemble, ou pas du tout. On duplique donc le squelette avec le maillage.
+     */
+    let articule = false;
+    modele.traverse((enfant) => {
+      if ((enfant as THREE.SkinnedMesh).isSkinnedMesh) articule = true;
+    });
+
     const poser = (matrice: THREE.Matrix4 | undefined): void => {
-      const copie = modele.clone(true);
+      const copie = articule ? clonerAvecSquelette(modele) : modele.clone(true);
+      if (articule) {
+        copie.traverse((enfant) => {
+          const maillage = enfant as THREE.SkinnedMesh;
+          if (!maillage.isSkinnedMesh) return;
+          // Sa boite englobante est celle de la pose de repos : assis ou en
+          // marche, le personnage serait elimine du champ a tort.
+          maillage.frustumCulled = false;
+          maillage.castShadow = true;
+          maillage.receiveShadow = true;
+        });
+      }
       if (ref.echelle !== undefined) copie.scale.multiplyScalar(ref.echelle);
       if (ref.yaw !== undefined) copie.rotation.y += ref.yaw;
       const conteneur = new THREE.Group();

@@ -161,7 +161,7 @@ direction artistique dans `docs/art-direction.md`.
 | Commandes AZERTY, remappage, tutoriel       | fait, avec panneau accessible depuis le campus               |
 | Reservation a l ordinateur                  | fait : message clair, aucun telechargement lourd             |
 | Materiaux avec relief et environnement image | **non fait**                                                |
-| Personnages plus detailles                  | **non fait** : aucune source compatible, voir art-direction  |
+| Personnages plus detailles                  | fait : six avatars Microsoft Rocketbox (MIT), mocap partagee |
 | Baie reellement manipulable                 | **non fait**                                                 |
 | Evitement entre personnages                 | **non fait**                                                 |
 

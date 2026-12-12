@@ -3,7 +3,7 @@
 > Ce document est la memoire du projet. Il ne contient **aucun secret**.
 > Il doit toujours etre verifie contre le depot reel avant d etre cru sur parole.
 
-**Derniere mise a jour :** 2026-09-10 (reconstruction du campus, V0.5)
+**Derniere mise a jour :** 2026-12-12 (personnages realistes Rocketbox, branche `personnages-rocketbox`)
 **Version du Core :** 0.5.0
 **Version des contrats :** 1
 **Version de l API Core exposee aux modules :** 1.0.0
@@ -224,9 +224,12 @@ construction injecte desormais la liste reelle des fichiers livres dans le servi
     affiche une explication et ne telecharge rien : le campus se parcourt au
     clavier et le materiel s inspecte au pointeur. L architecture permet de
     retablir ces plateformes plus tard.
-12. **Les personnages restent stylises et anguleux.** Aucune source librement
-    telechargeable ne fournit a la fois un humain aux proportions credibles et
-    le jeu complet d animations necessaire, sous licence non ambigue.
+12. **Les personnages sont des avatars Microsoft Rocketbox (MIT)**, six personnes
+    distinctes animees par capture de mouvement. Restent a faire : visages
+    expressifs (les avatars portent des formes faciales non exploitees), synchronisation
+    des levres avec un dialogue, et gestes propres a chaque reponse. Leur poids
+    (environ 8 Mo, telecharges a l ouverture du campus seulement) a sa propre
+    enveloppe dans `check-budgets.mjs`.
 13. **Les materiaux restent des couleurs unies**, sans texture ni carte de
     rugosite, et l eclairage n utilise pas d environnement image.
 14. **Les personnages ne s evitent pas entre eux** : deux itineraires qui se
@@ -254,8 +257,9 @@ Poursuivre la phase 6 bis, dans cet ordre :
 
 1. **textures et eclairage** : materiaux avec relief, environnement image,
    ce qui reste le principal ecart avec un simulateur moderne ;
-2. **personnages** : reprendre la question des modeles des qu une source
-   librement telechargeable offre proportions credibles et animations completes ;
+2. **personnages** : verifier en production le rendu des avatars Rocketbox
+   (fluidite sur machine modeste, ombres, poste assis), puis exploiter leurs
+   expressions faciales ;
 3. **rendre une baie manipulable** : ouvrir la porte, brancher et debrancher un
    cordon, avec effet reel sur l etat simule ;
 4. **rattacher tickets et supervision a des objets** du monde.

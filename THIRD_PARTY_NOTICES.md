@@ -49,11 +49,40 @@ dans les limites de poids, et qu aucun asset n est utilise sans licence.
 | Collection                | Licence                    | Auteur | Source                                       | Contenu                                        |
 | ------------------------- | -------------------------- | ------ | -------------------------------------------- | ---------------------------------------------- |
 | Furniture Kit             | CC0 1.0 (domaine public)   | Kenney | https://kenney.nl/assets/furniture-kit       | mobilier de bureau, sieges, rangements, plantes |
-| Blocky Characters         | CC0 1.0 (domaine public)   | Kenney | https://kenney.nl/assets/blocky-characters   | six personnages animes et leurs textures        |
+| Microsoft Rocketbox       | MIT                        | Microsoft | https://github.com/microsoft/Microsoft-Rocketbox | six avatars humains et leurs animations capturees |
 
-**Modifications apportees :** aucune. Les fichiers sont repris tels quels ;
+**Modifications apportees :** aucune pour le mobilier Kenney, repris tel quel ;
 seules l echelle et l orientation sont ajustees a l execution, d apres la
 hauteur reelle declaree dans le registre.
+
+Les avatars Rocketbox ont ete convertis de FBX en glTF : textures reduites a
+1024 pixels, normales quantifiees, formes faciales retirees, animations
+regroupees par sexe et allegees en images cles. La licence MIT exige de
+reproduire l avis de copyright :
+
+```text
+MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 La licence CC0 n exige aucune attribution. Elle figure ici parce que citer ses
 sources est la regle du depot, et parce que la tracabilite d un asset doit

@@ -2,7 +2,7 @@
 
 Ce document fixe ce qui entre dans le monde et ce qui n y entre pas. Il existe
 parce qu un decor incoherent coute plus cher qu un decor pauvre : melanger des
-personnages stylises, du mobilier realiste et des textures photographiques
+personnages realistes, du mobilier realiste et des textures photographiques
 produit un ensemble que rien ne tient.
 
 ---
@@ -124,7 +124,7 @@ ailleurs.
 | Collection                   | Licence | Usage                                    |
 | ---------------------------- | ------- | ---------------------------------------- |
 | Kenney — Furniture Kit       | CC0 1.0 | mobilier, accessoires, postes de travail |
-| Kenney — Blocky Characters   | CC0 1.0 | personnages et leurs animations          |
+| Microsoft — Rocketbox        | MIT     | personnages et mouvements captures       |
 
 Le materiel actif n est pas importe : il est construit par programme, parce que
 sa geometrie doit correspondre a la realite pedagogique. Un commutateur
@@ -136,14 +136,21 @@ dans `THIRD_PARTY_NOTICES.md`, et verifiee par `tests/assets-3d.test.ts`.
 
 ---
 
-## 8. Limite assumee
+## 8. Personnages
 
-Les personnages restent stylises et anguleux. C est le point faible connu de la
-direction artistique actuelle, et il est documente plutot que masque : aucune
-source librement telechargeable ne fournit a la fois un humain aux proportions
-credibles **et** le jeu complet d animations dont le campus a besoin, sous une
-licence non ambigue. Les remplacer sans ces animations ferait reculer
-l ensemble.
+Les personnages sont des avatars de la bibliotheque **Microsoft Rocketbox**
+(licence MIT) : six personnes differentes par la tenue, le visage, la coiffure
+et la taille, pour qu aucun lieu ne ressemble a une salle de clones.
+
+Leurs mouvements viennent de **captures sur de vrais acteurs** : attendre,
+marcher, travailler assis a un bureau, intervenir debout sur un equipement,
+surveiller les alentours, parler, acquiescer, refuser. Chaque activite du
+campus choisit le mouvement qui correspond au metier de la personne et a
+l endroit ou elle se trouve. Les clips sont partages par sexe, sur un squelette
+commun, pour ne pas multiplier le poids des fichiers.
+
+Limites : les visages ne s animent pas encore et les levres ne suivent pas le
+dialogue.
 
 Ce point est suivi dans `docs/roadmap.md`.
 

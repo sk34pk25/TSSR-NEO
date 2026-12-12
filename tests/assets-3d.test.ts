@@ -18,7 +18,11 @@ const RACINE = resolve(import.meta.dirname, '../assets/3d');
 const PLAFOND_KO: Record<string, number> = {
   furniture: 120,
   props: 120,
-  characters: 400,
+  // Un personnage realiste porte un maillage articule et ses textures de peau
+  // et de vetements : c est le prix de visages et de corps credibles.
+  characters: 1300,
+  // Mouvements captures, partages par tous les personnages d un meme sexe.
+  animations: 1100,
   hardware: 250,
   environment: 600,
 };
@@ -61,9 +65,10 @@ describe('fichiers de modeles', () => {
       (somme, asset) => somme + statSync(resolve(RACINE, asset.fichier)).size,
       0,
     );
-    // Ces fichiers ne sont jamais dans le chargement initial, mais ils doivent
-    // rester telechargeables sur une connexion ordinaire.
-    expect(Math.round(total / 1024)).toBeLessThan(3000);
+    // Ces fichiers ne sont jamais dans le chargement initial : ils ne sont
+    // telecharges qu a l ouverture du campus, et doivent rester raisonnables
+    // sur une connexion ordinaire.
+    expect(Math.round(total / 1024)).toBeLessThan(9500);
   });
 });
 
@@ -87,6 +92,21 @@ describe('licences', () => {
     const groupes = licences();
     expect(groupes.length).toBeGreaterThan(0);
     expect(groupes.reduce((total, groupe) => total + groupe.assets.length, 0)).toBe(ASSETS.length);
+  });
+});
+
+describe('personnages', () => {
+  it('donne a chaque personnage des mouvements partages qui existent', () => {
+    for (const personne of ASSETS.filter((a) => a.category === 'characters')) {
+      expect(personne.clipsDe, personne.id).toBeDefined();
+      const source = assetById(personne.clipsDe ?? '');
+      expect(source?.category, personne.id).toBe('animations');
+    }
+  });
+
+  it('ne fait pas porter le meme avatar a deux personnes', () => {
+    const fichiers = ASSETS.filter((a) => a.category === 'characters').map((a) => a.fichier);
+    expect(new Set(fichiers).size).toBe(fichiers.length);
   });
 });
 

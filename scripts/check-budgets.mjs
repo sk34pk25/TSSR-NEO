@@ -24,8 +24,14 @@ const BUDGETS = {
   initialTotalKb: 400,
   /** Bloc du moteur 3D, telecharge uniquement a l ouverture du campus. */
   lazy3dKb: 200,
-  /** Tout ce que le site peut servir, blocs paresseux compris. */
+  /** Tout ce que le site peut servir, blocs paresseux compris, hors modeles 3D. */
   shippedTotalKb: 1200,
+  /**
+   * Modeles 3D, telecharges uniquement a l ouverture du campus et mis en cache.
+   * Ils ont leur propre enveloppe : les personnages realistes pesent bien plus
+   * que le code, et les confondre masquerait une regression de l application.
+   */
+  models3dKb: 6000,
 };
 
 function gzipKb(file) {
@@ -84,6 +90,8 @@ const initialJs = shipped.filter((f) => isInitial(f) && f.endsWith('.js'));
 const initialCss = shipped.filter((f) => isInitial(f) && f.endsWith('.css'));
 const initial = shipped.filter(isInitial);
 const lazy3d = shipped.filter((f) => rel(f).includes('moteur-3d'));
+const models3d = shipped.filter((f) => rel(f).startsWith('assets/3d/'));
+const application = shipped.filter((f) => !rel(f).startsWith('assets/3d/'));
 
 const sum = (list) => list.reduce((total, file) => total + gzipKb(file), 0);
 
@@ -92,7 +100,8 @@ const rows = [
   { label: 'CSS initial', value: sum(initialCss), budget: BUDGETS.initialCssKb },
   { label: 'Chargement initial, total', value: sum(initial), budget: BUDGETS.initialTotalKb },
   { label: 'Moteur 3D (paresseux)', value: sum(lazy3d), budget: BUDGETS.lazy3dKb },
-  { label: 'Tout le contenu servi', value: sum(shipped), budget: BUDGETS.shippedTotalKb },
+  { label: 'Application servie (hors 3D)', value: sum(application), budget: BUDGETS.shippedTotalKb },
+  { label: 'Modeles 3D (a la demande)', value: sum(models3d), budget: BUDGETS.models3dKb },
 ];
 
 let failed = false;

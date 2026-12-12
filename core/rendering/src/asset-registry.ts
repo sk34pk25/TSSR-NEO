@@ -10,7 +10,14 @@
  * `THIRD_PARTY_NOTICES.md` et la verification automatique des fichiers.
  */
 
-export type AssetCategory = 'furniture' | 'props' | 'characters' | 'hardware' | 'environment';
+export type AssetCategory =
+  | 'furniture'
+  | 'props'
+  | 'characters'
+  | 'hardware'
+  | 'environment'
+  /** Fichier sans geometrie, qui ne porte que des clips d animation partages. */
+  | 'animations';
 
 /** Comment l objet se pose une fois charge. */
 export type AssetAnchor =
@@ -52,6 +59,14 @@ export interface AssetSpec {
   licence: AssetLicense;
   /** Noms d animation attendus, pour les modeles animes. */
   animations?: readonly string[];
+  /**
+   * Asset qui fournit les clips d animation de ce modele.
+   *
+   * Les personnages partagent le meme squelette : embarquer les memes
+   * mouvements dans chaque fichier multipliait leur poids par deux. Ils les
+   * empruntent donc a un fichier commun, par sexe, charge une seule fois.
+   */
+  clipsDe?: string;
 }
 
 const KENNEY_MOBILIER: AssetLicense = {
@@ -60,13 +75,30 @@ const KENNEY_MOBILIER: AssetLicense = {
   source: 'https://kenney.nl/assets/furniture-kit',
 };
 
-const KENNEY_PERSONNAGES: AssetLicense = {
-  id: 'CC0-1.0',
-  auteur: 'Kenney',
-  source: 'https://kenney.nl/assets/blocky-characters',
+const ROCKETBOX: AssetLicense = {
+  id: 'MIT',
+  auteur: 'Microsoft',
+  source: 'https://github.com/microsoft/Microsoft-Rocketbox',
+  modification:
+    'conversion FBX vers glTF, textures reduites a 1024 pixels, normales quantifiees, animations partagees et allegees',
 };
 
-const ANIMATIONS_PERSONNAGE = ['idle', 'walk', 'sit', 'emote-yes', 'emote-no'] as const;
+/**
+ * Mouvements disponibles pour chaque personnage.
+ *
+ * Ils proviennent de captures de mouvement reelles : c est ce qui donne aux
+ * personnages des gestes naturels, impossibles a obtenir en animant a la main.
+ */
+export const ANIMATIONS_PERSONNAGE = [
+  'idle',
+  'walk',
+  'sit',
+  'work',
+  'talk',
+  'look',
+  'emote-yes',
+  'emote-no',
+] as const;
 
 function mobilier(
   id: string,
@@ -77,17 +109,40 @@ function mobilier(
   return { id, category: 'furniture', fichier: `furniture/${fichier}`, hauteur, ancrage, licence: KENNEY_MOBILIER };
 }
 
-function personnage(id: string, fichier: string): AssetSpec {
+/**
+ * Personnage Rocketbox.
+ *
+ * La hauteur est celle de l avatar d origine : chaque personne a sa taille,
+ * ce qui evite l effet de clones alignes. Les clips viennent du fichier commun
+ * a son sexe, sur le meme squelette.
+ */
+function personnage(
+  id: string,
+  fichier: string,
+  hauteur: number,
+  sexe: 'homme' | 'femme',
+): AssetSpec {
   return {
     id,
     category: 'characters',
     fichier: `characters/${fichier}`,
-    // Taille humaine moyenne : les personnages doivent etre a l echelle des portes.
+    hauteur,
+    ancrage: 'sol',
+    licence: ROCKETBOX,
+    animations: ANIMATIONS_PERSONNAGE,
+    clipsDe: sexe === 'homme' ? 'mouvements-homme' : 'mouvements-femme',
+  };
+}
+
+function mouvements(id: string, fichier: string): AssetSpec {
+  return {
+    id,
+    category: 'animations',
+    fichier: `characters/${fichier}`,
+    // Sans geometrie : la hauteur n est jamais appliquee, elle reste plausible.
     hauteur: 1.75,
     ancrage: 'sol',
-    // Hauteur reelle du corps debout, hors ecartement des bras au repos.
-    hauteurSource: 1.7,
-    licence: KENNEY_PERSONNAGES,
+    licence: ROCKETBOX,
     animations: ANIMATIONS_PERSONNAGE,
   };
 }
@@ -129,12 +184,15 @@ export const ASSETS: readonly AssetSpec[] = [
   mobilier('plafonnier', 'lampSquareCeiling.glb', 0.12, 'plafond'),
 
   // ------------------------------------------------------------ personnages
-  personnage('personne-a', 'character-a.glb'),
-  personnage('personne-b', 'character-b.glb'),
-  personnage('personne-c', 'character-c.glb'),
-  personnage('personne-d', 'character-d.glb'),
-  personnage('personne-e', 'character-e.glb'),
-  personnage('personne-f', 'character-f.glb'),
+  // Six personnes distinctes : tenue, visage, coiffure et taille differentes.
+  personnage('personne-a', 'female-adult-05.glb', 1.69, 'femme'),
+  personnage('personne-b', 'female-adult-08.glb', 1.7, 'femme'),
+  personnage('personne-c', 'male-adult-08.glb', 1.81, 'homme'),
+  personnage('personne-d', 'male-adult-09.glb', 1.78, 'homme'),
+  personnage('personne-e', 'business-female-03.glb', 1.72, 'femme'),
+  personnage('personne-f', 'business-male-07.glb', 1.79, 'homme'),
+  mouvements('mouvements-homme', 'animations-male.glb'),
+  mouvements('mouvements-femme', 'animations-female.glb'),
 ];
 
 const PAR_ID = new Map(ASSETS.map((asset) => [asset.id, asset]));
