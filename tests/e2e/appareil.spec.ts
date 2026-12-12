@@ -21,7 +21,7 @@ test('aucun moteur graphique ni modele n est telecharge', async ({ page }) => {
   const lourds: string[] = [];
   page.on('request', (requete) => {
     const url = requete.url();
-    if (/\.glb$/.test(url) || /moteur-3d/.test(url) || /three-renderer/.test(url)) {
+    if (/\.gltf?$/.test(url) || /moteur-3d/.test(url) || /three-renderer/.test(url)) {
       lourds.push(url);
     }
   });

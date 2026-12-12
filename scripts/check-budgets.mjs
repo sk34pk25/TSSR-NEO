@@ -24,8 +24,14 @@ const BUDGETS = {
   initialTotalKb: 400,
   /** Bloc du moteur 3D, telecharge uniquement a l ouverture du campus. */
   lazy3dKb: 200,
+  /**
+   * Personnages 3D (six modeles Rocketbox distincts, environ 0,5 Mo gzip
+   * chacun apres optimisation). Telecharges uniquement a l ouverture du
+   * campus, jamais precaches, puis mis en cache par le service worker.
+   */
+  lazyCharactersKb: 3500,
   /** Tout ce que le site peut servir, blocs paresseux compris. */
-  shippedTotalKb: 1200,
+  shippedTotalKb: 4000,
 };
 
 function gzipKb(file) {
@@ -84,6 +90,7 @@ const initialJs = shipped.filter((f) => isInitial(f) && f.endsWith('.js'));
 const initialCss = shipped.filter((f) => isInitial(f) && f.endsWith('.css'));
 const initial = shipped.filter(isInitial);
 const lazy3d = shipped.filter((f) => rel(f).includes('moteur-3d'));
+const lazyCharacters = shipped.filter((f) => rel(f).includes('assets/3d/characters/'));
 
 const sum = (list) => list.reduce((total, file) => total + gzipKb(file), 0);
 
@@ -92,6 +99,11 @@ const rows = [
   { label: 'CSS initial', value: sum(initialCss), budget: BUDGETS.initialCssKb },
   { label: 'Chargement initial, total', value: sum(initial), budget: BUDGETS.initialTotalKb },
   { label: 'Moteur 3D (paresseux)', value: sum(lazy3d), budget: BUDGETS.lazy3dKb },
+  {
+    label: 'Personnages 3D (paresseux)',
+    value: sum(lazyCharacters),
+    budget: BUDGETS.lazyCharactersKb,
+  },
   { label: 'Tout le contenu servi', value: sum(shipped), budget: BUDGETS.shippedTotalKb },
 ];
 

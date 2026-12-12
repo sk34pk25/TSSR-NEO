@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { assetById, type AssetSpec } from './asset-registry.ts';
 import type { QualityProfile } from './capabilities.ts';
 import {
@@ -33,10 +36,14 @@ import {
  */
 class ChargeurDeModeles {
   private readonly loader = new GLTFLoader();
+
   private readonly cache = new Map<string, Promise<THREE.Object3D | undefined>>();
   private readonly animations = new Map<string, THREE.AnimationClip[]>();
+  private readonly racines: THREE.Object3D[] = [];
 
-  constructor(private readonly base: string) {}
+  constructor(private readonly base: string) {
+    this.loader.setMeshoptDecoder(MeshoptDecoder);
+  }
 
   /** Modele pret a l emploi, normalise et centre selon son ancrage. */
   charger(assetId: string): Promise<THREE.Object3D | undefined> {
@@ -51,6 +58,7 @@ class ChargeurDeModeles {
         (gltf) => {
           const racine = gltf.scene;
           normaliser(racine, asset);
+          this.racines.push(racine);
           if (gltf.animations.length > 0) this.animations.set(assetId, gltf.animations);
           resolve(racine);
         },
@@ -68,6 +76,27 @@ class ChargeurDeModeles {
 
   clips(assetId: string): THREE.AnimationClip[] {
     return this.animations.get(assetId) ?? [];
+  }
+
+  /** Libere geometries, materiaux et textures des modeles en cache. */
+  dispose(): void {
+    for (const racine of this.racines) {
+      racine.traverse((objet) => {
+        const mesh = objet as THREE.Mesh;
+        mesh.geometry?.dispose?.();
+        const materiaux = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const materiau of materiaux) {
+          if (!materiau) continue;
+          for (const valeur of Object.values(materiau)) {
+            if (valeur instanceof THREE.Texture) valeur.dispose();
+          }
+          materiau.dispose();
+        }
+      });
+    }
+    this.racines.length = 0;
+    this.cache.clear();
+    this.animations.clear();
   }
 }
 
@@ -148,6 +177,125 @@ function memeCadrage(a: CameraState, b: CameraState): boolean {
   );
 }
 
+/** Alias de clips : le code parle idle/walk/sit/emote-*, les GLB externes varient. */
+const ALIAS_CLIPS: Record<string, string[]> = {
+  idle: ['idle', 'Idle', 'IDLE', 'repos'],
+  walk: ['walk', 'Walk', 'WALK', 'marche'],
+  // 'Sit' est le clip assis tenu des personnages Rocketbox ; 'SitStand'
+  // (s asseoir puis se lever) ne doit jamais etre boucle tel quel.
+  sit: ['sit', 'Sit', 'assis'],
+  talk: ['talk', 'Talk', 'discussion'],
+  'emote-yes': ['emote-yes', 'yes', 'wave', 'Wave', 'coucou'],
+  'emote-no': ['emote-no', 'no', 'non'],
+};
+
+export function trouverClip(
+  clips: readonly THREE.AnimationClip[],
+  nom: string,
+): THREE.AnimationClip | undefined {
+  const direct = THREE.AnimationClip.findByName(clips as THREE.AnimationClip[], nom);
+  if (direct) return direct;
+  for (const alias of ALIAS_CLIPS[nom] ?? []) {
+    const clip = THREE.AnimationClip.findByName(clips as THREE.AnimationClip[], alias);
+    if (clip) return clip;
+  }
+  const minuscule = nom.toLowerCase();
+  return clips.find((clip) => clip.name.toLowerCase() === minuscule);
+}
+
+/**
+ * Texture procedurale en niveaux de gris, multipliee par la couleur du
+ * materiau. Zero octet telecharge, et les grandes surfaces cessent d etre
+ * des aplats : dalles de moquette, lames de parquet, grain de pelouse.
+ */
+function textureProcedurale(kind: NonNullable<MaterialSpec['texture']>): THREE.CanvasTexture {
+  const taille = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = taille;
+  canvas.height = taille;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ececec';
+    ctx.fillRect(0, 0, taille, taille);
+    // Bruit deterministe : meme rendu a chaque chargement.
+    let graine = 1234567;
+    const alea = (): number => {
+      graine = (graine * 1103515245 + 12345) % 2147483648;
+      return graine / 2147483648;
+    };
+    const grain = (nombre: number, alpha: number, longueur = 2): void => {
+      for (let i = 0; i < nombre; i += 1) {
+        const v = 150 + Math.floor(alea() * 105);
+        ctx.fillStyle = `rgba(${v},${v},${v},${alpha})`;
+        ctx.fillRect(alea() * taille, alea() * taille, longueur, longueur);
+      }
+    };
+    if (kind === 'dalles' || kind === 'plafond') {
+      if (kind === 'dalles') {
+        // Damier discret : deux tons alternes, lisible de loin sans crier.
+        ctx.fillStyle = 'rgba(120,120,120,0.10)';
+        ctx.fillRect(0, 0, taille / 2, taille / 2);
+        ctx.fillRect(taille / 2, taille / 2, taille / 2, taille / 2);
+      }
+      grain(1400, 0.12);
+      ctx.strokeStyle = 'rgba(60,60,60,0.5)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(0, 0, taille, taille);
+      ctx.beginPath();
+      ctx.moveTo(taille / 2, 0);
+      ctx.lineTo(taille / 2, taille);
+      ctx.moveTo(0, taille / 2);
+      ctx.lineTo(taille, taille / 2);
+      ctx.stroke();
+      if (kind === 'plafond') {
+        ctx.fillStyle = 'rgba(90,90,90,0.5)';
+        for (let y = 16; y < taille; y += 24)
+          for (let x = 16; x < taille; x += 24) ctx.fillRect(x, y, 3, 3);
+      }
+    } else if (kind === 'parquet') {
+      for (let lame = 0; lame < 4; lame += 1) {
+        const y = lame * 64;
+        ctx.fillStyle = `rgba(${185 + lame * 12},${185 + lame * 12},${185 + lame * 12},0.55)`;
+        ctx.fillRect(0, y, taille, 64);
+        ctx.strokeStyle = 'rgba(80,80,80,0.6)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(taille, y);
+        ctx.moveTo(((lame * 97) % taille) + 40, y);
+        ctx.lineTo(((lame * 97) % taille) + 40, y + 64);
+        ctx.stroke();
+        for (let i = 0; i < 26; i += 1) {
+          ctx.strokeStyle = `rgba(120,120,120,${0.12 + alea() * 0.15})`;
+          ctx.beginPath();
+          const yy = y + 6 + alea() * 52;
+          ctx.moveTo(0, yy);
+          ctx.bezierCurveTo(80, yy + alea() * 4 - 2, 170, yy + alea() * 4 - 2, taille, yy);
+          ctx.stroke();
+        }
+      }
+    } else if (kind === 'pelouse') {
+      grain(11000, 0.42, 2);
+      for (let i = 0; i < 500; i += 1) {
+        ctx.fillStyle = `rgba(${90 + alea() * 70},${90 + alea() * 70},${90 + alea() * 70},0.25)`;
+        ctx.beginPath();
+        ctx.arc(alea() * taille, alea() * taille, 4 + alea() * 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (kind === 'bitume') {
+      grain(8000, 0.36, 2);
+    } else {
+      grain(3000, 0.14);
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 export class ThreeRenderer implements Renderer3D {
   private renderer: THREE.WebGLRenderer | undefined;
   private canvas: HTMLCanvasElement | undefined;
@@ -177,6 +325,8 @@ export class ThreeRenderer implements Renderer3D {
   >();
   private readonly horloge = new THREE.Clock();
   private cubeAdouciCache: THREE.BufferGeometry | undefined;
+  private readonly textures = new Map<string, THREE.CanvasTexture>();
+  private environnement: THREE.Texture | undefined;
   /** Facteur d echelle par modele, mesure une fois sur une pose de reference. */
   private readonly echelles = new Map<string, number>();
   /** Numero de scene : une reponse tardive ne doit pas polluer la suivante. */
@@ -204,12 +354,31 @@ export class ThreeRenderer implements Renderer3D {
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(this.profile.pixelRatio);
-    this.renderer.shadowMap.enabled = false;
+    // Rendu filmique et espace colorimetrique explicites : sans eux les
+    // couleurs delavees ecrasent le contraste entre murs, sols et mobilier.
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.98;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.appliquerOmbres();
+    // Environnement neutre genere localement : les materiaux standard
+    // recoivent enfin des reflets coherents, sans HDR a telecharger.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.environnement = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = this.environnement;
+    this.scene.environmentIntensity = 0.2;
+    pmrem.dispose();
     this.resize();
   }
 
-  private materialFor(spec: MaterialSpec): THREE.MeshStandardMaterial {
-    const key = JSON.stringify(spec);
+  /** Ombres selon le profil : reelles si demandees, blob sinon (voir habiller). */
+  private appliquerOmbres(): void {
+    if (!this.renderer) return;
+    this.renderer.shadowMap.enabled = this.profile.shadows;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  }
+
+  private materialFor(spec: MaterialSpec, node?: Scene3DNode): THREE.MeshStandardMaterial {
+    const key = JSON.stringify(spec) + (node?.size ? `:${node.size.join('x')}` : '');
     const existing = this.materials.get(key);
     if (existing) return existing;
     const material = new THREE.MeshStandardMaterial({
@@ -222,6 +391,22 @@ export class ThreeRenderer implements Renderer3D {
     if (spec.emissive) {
       material.emissive = new THREE.Color(spec.emissive[0], spec.emissive[1], spec.emissive[2]);
       material.emissiveIntensity = spec.emissiveIntensity ?? 1;
+    }
+    material.envMapIntensity = 0.38;
+    if (spec.texture && typeof document !== 'undefined') {
+      // Repetition proportionnelle a la taille reelle pour les grandes
+      // surfaces posees directement (sols, terrain) ; grain simple sinon.
+      const repX = node?.size && node.size[0] > 1.5 ? Math.max(1, Math.round(node.size[0] / 2)) : 5;
+      const repZ =
+        node?.size && (node.size[2] ?? 0) > 1.5 ? Math.max(1, Math.round((node.size[2] ?? 2) / 2)) : 5;
+      const cleTexture = `${spec.texture}:${repX}x${repZ}`;
+      let texture = this.textures.get(cleTexture);
+      if (!texture) {
+        texture = textureProcedurale(spec.texture);
+        texture.repeat.set(repX, repZ);
+        this.textures.set(cleTexture, texture);
+      }
+      material.map = texture;
     }
     this.materials.set(key, material);
     return material;
@@ -266,7 +451,9 @@ export class ThreeRenderer implements Renderer3D {
          * suffit donc a chanfreiner l ensemble du batiment.
          */
         if (w === 1 && h === 1 && d === 1 && node.instances) {
-          this.cubeAdouciCache ??= cubeAdouci(this.profile.quality === 'performance' ? 0.015 : 0.025);
+          this.cubeAdouciCache ??= cubeAdouci(
+            this.profile.quality === 'performance' ? 0.015 : 0.025,
+          );
           return this.cubeAdouciCache;
         }
         return new THREE.BoxGeometry(w, h, d);
@@ -276,8 +463,10 @@ export class ThreeRenderer implements Renderer3D {
 
   setScene(description: Scene3D): void {
     this.description = description;
-    this.scene.clear();
+    this.libererScene();
     this.objects.clear();
+    this.pilotes.clear();
+    this.highlighted.clear();
     this.scene.background = new THREE.Color(
       description.background[0],
       description.background[1],
@@ -307,7 +496,27 @@ export class ThreeRenderer implements Renderer3D {
       } else if (light.kind === 'directional') {
         const directional = new THREE.DirectionalLight(color, light.intensity);
         if (light.position) directional.position.set(...light.position);
+        if (this.profile.shadows) {
+          directional.castShadow = true;
+          const cote =
+            this.profile.quality === 'ultra'
+              ? 4096
+              : this.profile.quality === 'balanced'
+                ? 1024
+                : 2048;
+          directional.shadow.mapSize.set(cote, cote);
+          const cam = directional.shadow.camera;
+          cam.left = -48;
+          cam.right = 48;
+          cam.top = 42;
+          cam.bottom = -42;
+          cam.near = 1;
+          cam.far = 130;
+          directional.shadow.bias = -0.0004;
+          directional.shadow.normalBias = 0.03;
+        }
         this.scene.add(directional);
+        this.scene.add(directional.target);
       } else if (this.profile.quality !== 'performance') {
         // Les lumieres ponctuelles sont les plus couteuses : elles sautent en mode performance.
         const point = new THREE.PointLight(color, light.intensity, light.range ?? 10);
@@ -332,6 +541,25 @@ export class ThreeRenderer implements Renderer3D {
   }
 
   /**
+   * Libere la scene precedente sans toucher au cache de modeles GLB :
+   * geometries et materiaux proceduraux sont recrees a chaque scene, les
+   * modeles importes sont partages et restent en cache.
+   */
+  private libererScene(): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    this.scene.traverse((objet) => {
+      if (objet.userData.modeleImporte) return;
+      const mesh = objet as THREE.Mesh;
+      if (mesh.geometry && mesh.geometry !== this.cubeAdouciCache) geometries.add(mesh.geometry);
+    });
+    for (const geometrie of geometries) geometrie.dispose();
+    for (const materiau of this.materials.values()) materiau.dispose();
+    this.materials.clear();
+    this.scene.clear();
+    if (this.environnement) this.scene.environment = this.environnement;
+  }
+
+  /**
    * Remplace la primitive d un noeud par sa silhouette reelle.
    *
    * La primitive reste dans la scene jusqu a l arrivee du modele, puis lui cede
@@ -345,6 +573,9 @@ export class ThreeRenderer implements Renderer3D {
   ): Promise<void> {
     const ref = node.model;
     if (!ref) return;
+    // Tous les profils chargent les silhouettes reelles : en profil
+    // performance, laisser les primitives transformait le mobilier en
+    // blocs et cylindres. Le plafond de clones ci-dessous borne le cout.
     const modele = await this.chargeur.charger(ref.assetId);
     // La scene a pu changer pendant le telechargement.
     if (!modele || generation !== this.generation) return;
@@ -354,7 +585,7 @@ export class ThreeRenderer implements Renderer3D {
     groupe.userData.node = node;
 
     const poser = (matrice: THREE.Matrix4 | undefined): void => {
-      const copie = modele.clone(true);
+      const copie = SkeletonUtils.clone(modele);
       if (ref.echelle !== undefined) copie.scale.multiplyScalar(ref.echelle);
       if (ref.yaw !== undefined) copie.rotation.y += ref.yaw;
       const conteneur = new THREE.Group();
@@ -365,7 +596,14 @@ export class ThreeRenderer implements Renderer3D {
         conteneur.position.set(...node.position);
         if (node.rotation) conteneur.rotation.set(...node.rotation);
       }
-      if (ref.offsetY !== undefined) conteneur.position.y += ref.offsetY;
+      /*
+       * L offset vertical suit l echelle de l instance : sans cela, un objet
+       * agrandi de 14 % flottait de 7 cm et un objet reduit s enfoncait.
+       */
+      if (ref.offsetY !== undefined) {
+        const echelleY = matrice ? Math.abs(matrice.elements[5] ?? 1) : 1;
+        conteneur.position.y += ref.offsetY * echelleY;
+      }
       groupe.add(conteneur);
     };
 
@@ -400,7 +638,7 @@ export class ThreeRenderer implements Renderer3D {
        * toujours debout, une seule fois par modele, et l on garde le facteur.
        */
       const asset = assetById(ref.assetId);
-      const reference = THREE.AnimationClip.findByName(clips, 'idle') ?? clips[0];
+      const reference = trouverClip(clips, 'idle') ?? clips[0];
       let correction = this.echelles.get(ref.assetId);
 
       if (correction === undefined && asset && reference) {
@@ -426,7 +664,7 @@ export class ThreeRenderer implements Renderer3D {
       }
 
       for (const enfant of groupe.children) {
-        const clip = THREE.AnimationClip.findByName(clips, voulu) ?? clips[0];
+        const clip = trouverClip(clips, voulu) ?? clips[0];
         if (!clip) continue;
         const mixeur = new THREE.AnimationMixer(enfant);
         const action = mixeur.clipAction(clip);
@@ -436,6 +674,40 @@ export class ThreeRenderer implements Renderer3D {
       }
     }
 
+    groupe.userData.modeleImporte = true;
+    groupe.traverse((objet) => {
+      objet.userData.modeleImporte = true;
+      const mesh = objet as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.castShadow = this.profile.shadows;
+        mesh.receiveShadow = this.profile.shadows;
+        // Un personnage anime depasse sa boite de repos (bras leve, jambes
+        // assises) : sans cela il disparait en bord d ecran alors qu une
+        // partie du corps devrait encore etre visible.
+        if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) mesh.frustumCulled = false;
+      }
+    });
+    if (!this.profile.shadows) {
+      // Ombre de contact bon marche : un disque sombre sous chaque modele
+      // pose les objets au sol sans passe d ombres.
+      for (const enfant of groupe.children) {
+        // Uniquement au sol : un disque sous un ecran de bureau ou une tele
+        // murale se lisait comme un objet flottant de plus.
+        if (enfant.position.y > 0.06) continue;
+        const blob = new THREE.Mesh(
+          new THREE.CircleGeometry(0.34, 20),
+          new THREE.MeshBasicMaterial({
+            color: 0x000000,
+            transparent: true,
+            opacity: 0.22,
+            depthWrite: false,
+          }),
+        );
+        blob.rotation.x = -Math.PI / 2;
+        blob.position.y = 0.02;
+        enfant.add(blob);
+      }
+    }
     primitive.visible = false;
     this.scene.add(groupe);
     this.objects.set(`${node.id}__modele`, groupe);
@@ -448,24 +720,21 @@ export class ThreeRenderer implements Renderer3D {
     if (conteneur && groupe.children.length === 1) {
       const mixeur = this.mixeurs[this.mixeurs.length - 1];
       const clipCourant =
-        ref.animation === undefined
-          ? undefined
-          : (THREE.AnimationClip.findByName(clips, ref.animation) ?? clips[0]);
+        ref.animation === undefined ? undefined : (trouverClip(clips, ref.animation) ?? clips[0]);
       this.pilotes.set(node.id, {
         conteneur,
         mixeur,
         clips,
         // Sans l action courante, le premier changement d animation se ferait
         // sans fondu, ce qui se voit immediatement.
-        actionCourante:
-          mixeur && clipCourant ? mixeur.clipAction(clipCourant) : undefined,
+        actionCourante: mixeur && clipCourant ? mixeur.clipAction(clipCourant) : undefined,
         animation: ref.animation,
       });
     }
   }
 
   private createObject(node: Scene3DNode, budget: number): THREE.Object3D | undefined {
-    const material = this.materialFor(node.material);
+    const material = this.materialFor(node.material, node);
     const geometry = this.geometryFor(node);
 
     if (node.instances) {
@@ -493,6 +762,10 @@ export class ThreeRenderer implements Renderer3D {
       mesh.name = node.id;
       mesh.userData.node = node;
       mesh.visible = node.visible !== false;
+      // Le gros oeuvre instancie recoit les ombres ; il ne les projette pas,
+      // sinon le soleil exterieur plongerait tout l interieur dans le noir.
+      mesh.receiveShadow = this.profile.shadows;
+      mesh.castShadow = false;
       if (node.static === true) mesh.matrixAutoUpdate = false;
       return mesh;
     }
@@ -503,6 +776,10 @@ export class ThreeRenderer implements Renderer3D {
     mesh.name = node.id;
     mesh.userData.node = node;
     mesh.visible = node.visible !== false;
+    mesh.receiveShadow = this.profile.shadows;
+    const transparent = (node.material.opacity ?? 1) < 1;
+    const plafondOuSol = node.id.endsWith('-ceiling') || node.id.endsWith('-floor');
+    mesh.castShadow = this.profile.shadows && !transparent && !plafondOuSol;
     if (node.static === true) {
       mesh.updateMatrix();
       mesh.matrixAutoUpdate = false;
@@ -616,6 +893,7 @@ export class ThreeRenderer implements Renderer3D {
   setQuality(profile: QualityProfile): void {
     this.profile = profile;
     this.renderer?.setPixelRatio(profile.pixelRatio);
+    this.appliquerOmbres();
     if (this.description) this.setScene(this.description);
     this.resize();
   }
@@ -732,12 +1010,7 @@ export class ThreeRenderer implements Renderer3D {
    * marche a l arret se voit immediatement comme un defaut. La duree reste
    * courte, de l ordre d un quart de seconde.
    */
-  deplacerModele(
-    nodeId: string,
-    position: Vec3,
-    orientation: number,
-    animation?: string,
-  ): void {
+  deplacerModele(nodeId: string, position: Vec3, orientation: number, animation?: string): void {
     const pilote = this.pilotes.get(nodeId);
     if (!pilote) return;
     pilote.conteneur.position.set(position[0], pilote.conteneur.position.y, position[2]);
@@ -747,7 +1020,7 @@ export class ThreeRenderer implements Renderer3D {
     if (animation === undefined || animation === pilote.animation) return;
     const mixeur = pilote.mixeur;
     if (!mixeur || pilote.clips.length === 0) return;
-    const clip = THREE.AnimationClip.findByName(pilote.clips, animation);
+    const clip = trouverClip(pilote.clips, animation);
     if (!clip) return;
     const suivante = mixeur.clipAction(clip);
     suivante.reset().play();
@@ -774,15 +1047,20 @@ export class ThreeRenderer implements Renderer3D {
 
   dispose(): void {
     this.stop();
-    for (const material of this.materials.values()) material.dispose();
-    this.materials.clear();
-    this.scene.traverse((object) => {
-      const mesh = object as THREE.Mesh;
-      mesh.geometry?.dispose?.();
-    });
-    this.scene.clear();
+    this.libererScene();
+    this.cubeAdouciCache?.dispose();
+    this.cubeAdouciCache = undefined;
+    for (const texture of this.textures.values()) texture.dispose();
+    this.textures.clear();
+    this.environnement?.dispose();
+    this.environnement = undefined;
+    this.chargeur.dispose();
     this.objects.clear();
+    this.pilotes.clear();
+    this.highlighted.clear();
+    this.mixeurs.length = 0;
     this.renderer?.dispose();
+    this.renderer?.forceContextLoss();
     this.renderer = undefined;
     this.canvas = undefined;
   }

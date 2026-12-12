@@ -271,17 +271,22 @@ describe('interaction contextuelle', () => {
   });
 
   it('ne propose que ce qui est proche et regarde', () => {
-    const cible = manipulables[0];
+    // Sans personnages : un PNJ assis a son poste est legitimement
+    // l interaction la plus proche, ce n est pas ce que ce test mesure.
+    const sceneSansPersonnages = buildCampusScene({ avecPersonnages: false });
+    const cible = sceneSansPersonnages.nodes.filter(
+      (node) => node.interactive?.kind === 'workstation' || node.interactive?.kind === 'rack',
+    )[0];
     expect(cible).toBeDefined();
     const position = cible?.position as Vec3;
     const oeil: Vec3 = [position[0], 1.65, position[2] + 1.4];
     // De face et a portee : propose.
-    expect(interactionLaPlusProche(scene.nodes, oeil, [0, 0, -1])?.id).toBe(cible?.id);
+    expect(interactionLaPlusProche(sceneSansPersonnages.nodes, oeil, [0, 0, -1])?.id).toBe(cible?.id);
     // Dos tourne : rien, meme au meme endroit.
-    expect(interactionLaPlusProche(scene.nodes, oeil, [0, 0, 1])).toBeUndefined();
+    expect(interactionLaPlusProche(sceneSansPersonnages.nodes, oeil, [0, 0, 1])).toBeUndefined();
     // Trop loin : rien, meme en le regardant.
     const recule: Vec3 = [position[0], 1.65, position[2] + 6];
-    expect(interactionLaPlusProche(scene.nodes, recule, [0, 0, -1])).toBeUndefined();
+    expect(interactionLaPlusProche(sceneSansPersonnages.nodes, recule, [0, 0, -1])).toBeUndefined();
   });
 
   it('ne propose jamais une porte ni un panneau', () => {
@@ -514,5 +519,23 @@ describe('materiel actif credible', () => {
       // Un cordon de brassage reste un cordon : pas une ligne a haute tension.
       expect(portee, cable.id).toBeLessThan(6);
     }
+  });
+});
+
+
+describe('coque du batiment', () => {
+  it('aligne les facades exterieures par aile', () => {
+    for (const cote of ['south', 'north'] as const) {
+      const profondeurs = new Set(
+        CAMPUS_ZONES.filter((zone) => zone.doorSide === cote).map((zone) => zone.size[1]),
+      );
+      expect(profondeurs.size, cote).toBe(1);
+    }
+  });
+
+  it('bouche les vides entre pieces le long du couloir', () => {
+    const gaines = scene.colliders.filter((c) => c.id.startsWith('batiment-gaine-col-'));
+    expect(gaines.length).toBeGreaterThan(0);
+    expect(scene.nodes.some((node) => node.id === 'batiment-toit-ceiling')).toBe(true);
   });
 });

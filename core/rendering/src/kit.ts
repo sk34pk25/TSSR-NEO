@@ -323,9 +323,18 @@ export function panneauMural(
   yaw: number,
   material: MaterialSpec = MATERIALS.stratifieBlanc,
 ): Piece {
+  // Le cadre epouse l orientation du panneau : un panneau sur un mur lateral
+  // (epaisseur en x) recevait un cadre tourne a 90 degres, qui traversait le
+  // mur comme une lame. L epaisseur est l axe le plus fin.
+  // Le cadre est plus mince que la surface : a epaisseur superieure, sa face
+  // avant couvrait l ecran qu il etait cense encadrer.
+  const cadre: Vec3 =
+    size[0] < size[2]
+      ? [Math.max(0.01, size[0] - 0.02), size[1] + 0.08, size[2] + 0.08]
+      : [size[0] + 0.08, size[1] + 0.08, Math.max(0.01, size[2] - 0.02)];
   return {
     nodes: [
-      boite(`${id}-cadre`, position, [size[0] + 0.06, size[1] + 0.06, 0.03], MATERIALS.menuiserie, [0, yaw, 0]),
+      boite(`${id}-cadre`, position, cadre, MATERIALS.menuiserie, [0, yaw, 0]),
       boite(`${id}-surface`, [position[0], position[1], position[2]], size, material, [0, yaw, 0]),
     ],
     colliders: [],
@@ -353,14 +362,17 @@ export function compacter(
 ): Scene3DNode[] {
   const preserver = options.preserver ?? (() => false);
   const conserves: Scene3DNode[] = [];
-  const groupes = new Map<string, { material: MaterialSpec; membres: Scene3DNode[] }>();
+  const groupes = new Map<
+    string,
+    { material: MaterialSpec; kind: Scene3DNode['kind']; membres: Scene3DNode[] }
+  >();
 
   for (const node of nodes) {
     const tournePlat =
       node.rotation === undefined || (node.rotation[0] === 0 && node.rotation[2] === 0);
     const compactable =
-      node.kind === 'box' &&
-      node.size !== undefined &&
+      (node.kind === 'box' || node.kind === 'sphere' || node.kind === 'cylinder') &&
+      (node.kind !== 'box' || node.size !== undefined) &&
       node.instances === undefined &&
       node.interactive === undefined &&
       node.static === true &&
@@ -371,8 +383,8 @@ export function compacter(
       conserves.push(node);
       continue;
     }
-    const cle = JSON.stringify(node.material);
-    const groupe = groupes.get(cle) ?? { material: node.material, membres: [] };
+    const cle = `${node.kind}|${JSON.stringify(node.material)}`;
+    const groupe = groupes.get(cle) ?? { material: node.material, kind: node.kind, membres: [] };
     groupe.membres.push(node);
     groupes.set(cle, groupe);
   }
@@ -386,7 +398,12 @@ export function compacter(
     }
     const matrices = new Float32Array(groupe.membres.length * 16);
     groupe.membres.forEach((membre, rang) => {
-      const taille = membre.size ?? [1, 1, 1];
+      const taille: Vec3 =
+        membre.kind === 'sphere'
+          ? [membre.radius ?? 0.1, membre.radius ?? 0.1, membre.radius ?? 0.1]
+          : membre.kind === 'cylinder'
+            ? [membre.radius ?? 0.1, membre.height ?? 1, membre.radius ?? 0.1]
+            : (membre.size ?? [1, 1, 1]);
       const yaw = membre.rotation?.[1] ?? 0;
       const c = Math.cos(yaw);
       const sn = Math.sin(yaw);
@@ -403,10 +420,12 @@ export function compacter(
     });
     conserves.push({
       id: `compact-${index}`,
-      kind: 'box',
+      kind: groupe.kind,
       position: [0, 0, 0],
-      // Cube unitaire : l echelle reelle vit dans chaque matrice d instance.
+      // Geometrie unitaire : l echelle reelle vit dans chaque matrice.
       size: [1, 1, 1],
+      radius: 1,
+      height: 1,
       material: groupe.material,
       instances: matrices,
       static: true,

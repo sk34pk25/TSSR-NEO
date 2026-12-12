@@ -60,13 +60,22 @@ const KENNEY_MOBILIER: AssetLicense = {
   source: 'https://kenney.nl/assets/furniture-kit',
 };
 
-const KENNEY_PERSONNAGES: AssetLicense = {
-  id: 'CC0-1.0',
-  auteur: 'Kenney',
-  source: 'https://kenney.nl/assets/blocky-characters',
+/*
+ * Personnages Microsoft Rocketbox, © 2020 Microsoft, licence MIT.
+ * Chaque personnage est un modele distinct de la collection (aucun doublon) ;
+ * le modele d origine de chacun est nomme dans son entree ci-dessous.
+ */
+const ROCKETBOX_PERSONNAGES: AssetLicense = {
+  id: 'MIT',
+  auteur: 'Microsoft',
+  source: 'https://github.com/microsoft/Microsoft-Rocketbox',
+  modification:
+    'Retargeting des animations Rocketbox, expressions faciales reduites a 31 morphs, ' +
+    'clip assis tenu extrait de la sequence s asseoir/se lever et recentre sur la chaise, ' +
+    'textures reduites a 512 px et optimisation du poids pour le web',
 };
 
-const ANIMATIONS_PERSONNAGE = ['idle', 'walk', 'sit', 'emote-yes', 'emote-no'] as const;
+const ANIMATIONS_PERSONNAGE = ['idle', 'walk', 'sit', 'emote-yes', 'talk'] as const;
 
 function mobilier(
   id: string,
@@ -77,17 +86,28 @@ function mobilier(
   return { id, category: 'furniture', fichier: `furniture/${fichier}`, hauteur, ancrage, licence: KENNEY_MOBILIER };
 }
 
-function personnage(id: string, fichier: string): AssetSpec {
+/*
+ * Hauteurs mesurees sur les fichiers livres (boite englobante en pose de
+ * repos, verifiee par le chargeur) : chaque personnage garde sa taille
+ * reelle plutot qu une taille unique, les femmes autour de 1,73 m et les
+ * hommes autour de 1,80 m. hauteurSource vaut la meme mesure, donc
+ * l echelle appliquee au chargement reste a 1.
+ */
+function personnage(
+  id: string,
+  fichier: string,
+  hauteur: number,
+  hauteurSource: number,
+  modele: string,
+): AssetSpec {
   return {
     id,
     category: 'characters',
     fichier: `characters/${fichier}`,
-    // Taille humaine moyenne : les personnages doivent etre a l echelle des portes.
-    hauteur: 1.75,
+    hauteur,
     ancrage: 'sol',
-    // Hauteur reelle du corps debout, hors ecartement des bras au repos.
-    hauteurSource: 1.7,
-    licence: KENNEY_PERSONNAGES,
+    hauteurSource,
+    licence: { ...ROCKETBOX_PERSONNAGES, modification: `${modele} ; ${ROCKETBOX_PERSONNAGES.modification}` },
     animations: ANIMATIONS_PERSONNAGE,
   };
 }
@@ -129,12 +149,14 @@ export const ASSETS: readonly AssetSpec[] = [
   mobilier('plafonnier', 'lampSquareCeiling.glb', 0.12, 'plafond'),
 
   // ------------------------------------------------------------ personnages
-  personnage('personne-a', 'character-a.glb'),
-  personnage('personne-b', 'character-b.glb'),
-  personnage('personne-c', 'character-c.glb'),
-  personnage('personne-d', 'character-d.glb'),
-  personnage('personne-e', 'character-e.glb'),
-  personnage('personne-f', 'character-f.glb'),
+  // L ordre suit les NPC de npc.ts : accueil, utilisatrice, utilisateur,
+  // technicien, responsable, formateur. Six modeles differents.
+  personnage('personne-a', 'character-a.gltf', 1.74, 1.74, 'Business_Female_01 (Lea, accueil)'),
+  personnage('personne-b', 'character-b.gltf', 1.73, 1.728, 'Business_Female_02 (Camille, utilisatrice)'),
+  personnage('personne-c', 'character-c.gltf', 1.8, 1.796, 'Business_Male_07 (Thomas, utilisateur)'),
+  personnage('personne-d', 'character-d.gltf', 1.81, 1.81, 'Business_Male_06 (Yanis, technicien)'),
+  personnage('personne-e', 'character-e.gltf', 1.73, 1.733, 'Business_Female_04 (Nadia, responsable)'),
+  personnage('personne-f', 'character-f.gltf', 1.8, 1.801, 'Business_Male_04 (Marc, formateur)'),
 ];
 
 const PAR_ID = new Map(ASSETS.map((asset) => [asset.id, asset]));

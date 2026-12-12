@@ -239,6 +239,10 @@ export class NpcRuntime {
 export function animationDeLEtat(etat: EtatNpc, spec: NpcSpec): string {
   if (etat === 'walking') return 'walk';
   if (etat === 'sitting') return 'sit';
-  if (etat === 'interacting') return 'emote-yes';
+  if (etat === 'interacting') {
+    // On discute assis quand on est assis : passer au clip de discussion
+    // debout relevait la personne de sa chaise au milieu de la phrase.
+    return spec.activite === 'assis' ? 'sit' : 'talk';
+  }
   return animationPour(spec.activite === 'ronde' ? 'debout' : spec.activite);
 }

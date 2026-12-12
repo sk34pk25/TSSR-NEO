@@ -43,7 +43,9 @@ export function assets3d(): Plugin {
             ? 'image/png'
             : chemin.endsWith('.jpg') || chemin.endsWith('.jpeg')
               ? 'image/jpeg'
-              : 'model/gltf-binary';
+              : chemin.endsWith('.gltf')
+                ? 'model/gltf+json'
+                : 'model/gltf-binary';
           reponse.setHeader('Content-Type', type);
           reponse.setHeader('Content-Length', String(infos.size));
           createReadStream(chemin).pipe(reponse);
@@ -55,7 +57,14 @@ export function assets3d(): Plugin {
     async closeBundle() {
       const destination = resolve(ici, '../dist/assets/3d');
       await mkdir(destination, { recursive: true });
-      await cp(RACINE_ASSETS, destination, { recursive: true });
+      // Les anciens personnages cubiques (.glb + textures separees) restent
+      // dans le depot comme point de retour, mais ne sont plus servis : les
+      // personnages livres sont les .gltf Rocketbox declares au registre.
+      await cp(RACINE_ASSETS, destination, {
+        recursive: true,
+        filter: (source) =>
+          !/characters[/\\](character-[a-f]\.glb|Textures([/\\]|$))/.test(source),
+      });
       const total = await compter(destination);
       this.info?.(`modeles 3D copies : ${total.fichiers} fichiers, ${Math.round(total.octets / 1024)} Ko`);
     },

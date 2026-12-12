@@ -18,6 +18,8 @@ export interface MaterialSpec {
   emissive?: Vec3;
   emissiveIntensity?: number;
   opacity?: number;
+  /** Grain procedural genere par le moteur : casse les aplats des grandes surfaces. */
+  texture?: 'grain' | 'dalles' | 'parquet' | 'pelouse' | 'bitume' | 'plafond';
 }
 
 export type GeometryKind = 'box' | 'plane' | 'cylinder' | 'tube' | 'sphere';

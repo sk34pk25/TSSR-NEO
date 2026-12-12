@@ -495,7 +495,9 @@ export function Campus3D({
     const renderer = rendererRef.current;
     if (!renderer || status !== 'pret') return;
     const ceilings = scene.nodes
-      .filter((node) => node.id.endsWith('-ceiling'))
+      .filter(
+        (node) => node.id.endsWith('-ceiling') || node.material.emissiveIntensity === 2.21,
+      )
       .map((node) => ({ id: node.id, visible: mode !== 'tactical' }));
     renderer.applyPatches(ceilings);
   }, [mode, scene, status]);

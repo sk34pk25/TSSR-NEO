@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ASSETS, assetById, licences } from '@tssr/rendering';
@@ -14,11 +14,19 @@ import { ASSETS, assetById, licences } from '@tssr/rendering';
 
 const RACINE = resolve(import.meta.dirname, '../assets/3d');
 
-/** Plafonds de poids, en kilo-octets, par nature d objet. */
+/**
+ * Plafonds de poids, en kilo-octets, par nature d objet.
+ *
+ * Les personnages sont des modeles Rocketbox detailles (squelette complet,
+ * cinq clips, 31 morphs faciaux, textures 512 px) : environ 0,9 a 1,2 Mo
+ * apres optimisation, contre 111 Ko pour les anciens personnages cubiques.
+ * Ils ne sont telecharges qu a l ouverture du campus, jamais dans le
+ * chargement initial ni dans le precache du service worker.
+ */
 const PLAFOND_KO: Record<string, number> = {
   furniture: 120,
   props: 120,
-  characters: 400,
+  characters: 1550,
   hardware: 250,
   environment: 600,
 };
@@ -62,8 +70,9 @@ describe('fichiers de modeles', () => {
       0,
     );
     // Ces fichiers ne sont jamais dans le chargement initial, mais ils doivent
-    // rester telechargeables sur une connexion ordinaire.
-    expect(Math.round(total / 1024)).toBeLessThan(3000);
+    // rester telechargeables sur une connexion ordinaire. L enveloppe couvre
+    // les six personnages Rocketbox (environ 5,9 Mo a eux seuls) et le mobilier.
+    expect(Math.round(total / 1024)).toBeLessThan(8700);
   });
 });
 
@@ -102,4 +111,56 @@ describe('echelle declaree', () => {
       expect(personne.hauteur, personne.id).toBeLessThan(2.1);
     }
   });
+});
+
+/**
+ * Les personnages doivent reellement bouger.
+ *
+ * Un export fautif a deja produit des clips a une seule cle squelette :
+ * poses figees, seuls les morphs faciaux bougeaient, et aucun test ne s en
+ * apercevait. On verifie donc le contenu des GLB, pas seulement leur poids :
+ * les cinq clips attendus, des canaux a plusieurs cles, un clip assis tenu
+ * (pas la sequence s asseoir/se lever, que le jeu bouclerait), et le credit
+ * de licence dans le fichier.
+ */
+describe('personnages Rocketbox', () => {
+  interface GlbJson {
+    asset?: { copyright?: string };
+    accessors: { count: number; max?: number[] }[];
+    animations?: {
+      name: string;
+      channels: unknown[];
+      samplers: { input: number }[];
+    }[];
+  }
+
+  function lireGlb(fichier: string): GlbJson {
+    // Personnages livres en glTF texte (tampon embarque en base64) : le JSON
+    // se lit directement, sans l en-tete binaire du GLB d origine.
+    return JSON.parse(readFileSync(resolve(RACINE, fichier), 'utf8')) as GlbJson;
+  }
+
+  for (const personne of ASSETS.filter((a) => a.category === 'characters')) {
+    it(`${personne.id} porte les cinq clips animes et le credit Microsoft`, () => {
+      const glb = lireGlb(personne.fichier);
+      expect(glb.asset?.copyright ?? '').toContain('Microsoft Rocketbox');
+      const clips = new Map((glb.animations ?? []).map((a) => [a.name, a]));
+      for (const nom of ['Idle', 'Walk', 'Sit', 'Wave', 'Talk']) {
+        const clip = clips.get(nom);
+        expect(clip, `${personne.id} : clip ${nom} manquant`).toBeDefined();
+        const canauxAnimes = (clip?.samplers ?? []).filter(
+          (s) => (glb.accessors[s.input]?.count ?? 0) > 1,
+        ).length;
+        expect(canauxAnimes, `${personne.id} ${nom} : pose figee ?`).toBeGreaterThan(50);
+      }
+      // Assis tenu : moins d une seconde et demie, jamais s asseoir/se lever en boucle.
+      expect(clips.has('SitStand')).toBe(false);
+      const sit = clips.get('Sit');
+      const dureeSit = Math.max(
+        ...(sit?.samplers ?? []).map((s) => glb.accessors[s.input]?.max?.[0] ?? 0),
+      );
+      expect(dureeSit).toBeGreaterThan(0.5);
+      expect(dureeSit).toBeLessThan(1.5);
+    });
+  }
 });

@@ -197,6 +197,21 @@ export function baie(spec: BaieSpec): BaieConstruite {
   ajouter(`${spec.id}-flanc-g`, [-largeur / 2, hauteurBaie / 2, 0], [0.03, hauteurBaie, profondeur], MATERIALS.baieMetal);
   ajouter(`${spec.id}-flanc-d`, [largeur / 2, hauteurBaie / 2, 0], [0.03, hauteurBaie, profondeur], MATERIALS.baieMetal);
   ajouter(`${spec.id}-fond`, [0, hauteurBaie / 2, -profondeur / 2], [largeur, hauteurBaie, 0.02], MATERIALS.metalPeintSombre);
+  // Dos perfore : depuis l allee arriere, une baie n est pas une boite grise.
+  for (let i = 0; i < 7; i += 1) {
+    ajouter(
+      `${spec.id}-dos-grille-${i}`,
+      [0, 0.35 + i * 0.24, -profondeur / 2 - 0.012],
+      [largeur - 0.18, 0.1, 0.012],
+      MATERIALS.plastiqueSombre,
+    );
+  }
+  ajouter(
+    `${spec.id}-dos-etiquette`,
+    [0, hauteurBaie - 0.22, -profondeur / 2 - 0.012],
+    [0.34, 0.09, 0.012],
+    MATERIALS.afficheOrange,
+  );
 
   // Montants avant : c est eux qui portent les equipements.
   for (const cote of [-1, 1]) {
