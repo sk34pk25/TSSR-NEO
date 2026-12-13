@@ -28,7 +28,15 @@ const distDir = join(root, 'apps/web/dist');
  *   3D, vue materielle), pas seulement le chunk nomme moteur-3d ;
  * - personnages : six Rocketbox en .glb, charges a l ouverture du campus ;
  * - objets 3D : mobilier realiste et accessoires, charges par distance
- *   zone par zone (jamais tous d un coup), jamais precaches.
+ *   zone par zone (jamais tous d un coup), jamais precaches ;
+ * - linux des postes : emulateur v86, BIOS et image Buildroot/BusyBox
+ *   (assets/linux/, servis sous dist/assets/linux/), telecharges
+ *   uniquement a la premiere ouverture d un poste, jamais precaches.
+ *   Mesure reelle au 2026-12-13 : 5580,7 Ko gzip (image 5031,8 ;
+ *   v86.wasm 373,9 ; libv86.js 92,5 ; seabios 65,8 ; vgabios 16,0 ;
+ *   licence 0,7), d ou une enveloppe de 5800 Ko.
+ *
+ * Total = 400 + 500 + 3400 + 3600 + 5800 = 13700 Ko.
  */
 const BUDGETS = {
   initialJsKb: 320,
@@ -37,7 +45,8 @@ const BUDGETS = {
   lazyJsKb: 500,
   lazyCharactersKb: 3400,
   lazyObjectsKb: 3600,
-  shippedTotalKb: 7900,
+  lazyLinuxKb: 5800,
+  shippedTotalKb: 13700,
 };
 
 function gzipKb(file) {
@@ -87,9 +96,14 @@ try {
 }
 
 const rel = (file) => relative(distDir, file).split(sep).join('/');
+// Le Linux des postes a sa propre enveloppe paresseuse : ses fichiers
+// (libv86.js compris, malgre son extension .js) ne comptent ni dans le
+// chargement initial, ni dans le JavaScript paresseux de l interface.
+const isLinux = (file) => rel(file).startsWith('assets/linux/');
 // Classement par chemin relatif complet, pas par nom de fichier seul
 // (une collision de basename faussait le classement).
 const isInitial = (file) => {
+  if (isLinux(file)) return false;
   const chemin = rel(file);
   return chemin === 'index.html' || referenced.has(chemin) || referenced.has(chemin.split('/').pop());
 };
@@ -97,7 +111,8 @@ const isInitial = (file) => {
 const initialJs = shipped.filter((f) => isInitial(f) && f.endsWith('.js'));
 const initialCss = shipped.filter((f) => isInitial(f) && f.endsWith('.css'));
 const initial = shipped.filter(isInitial);
-const lazyJs = shipped.filter((f) => !isInitial(f) && f.endsWith('.js'));
+const lazyJs = shipped.filter((f) => !isInitial(f) && !isLinux(f) && f.endsWith('.js'));
+const lazyLinux = shipped.filter(isLinux);
 const lazyCharacters = shipped.filter((f) => rel(f).includes('assets/3d/characters/'));
 const lazyObjects = shipped.filter(
   (f) => rel(f).includes('assets/3d/') && !rel(f).includes('assets/3d/characters/'),
@@ -119,6 +134,11 @@ const rows = [
     label: 'Objets 3D (paresseux, par zone)',
     value: sum(lazyObjects),
     budget: BUDGETS.lazyObjectsKb,
+  },
+  {
+    label: 'Linux des postes (paresseux)',
+    value: sum(lazyLinux),
+    budget: BUDGETS.lazyLinuxKb,
   },
   { label: 'Tout le contenu servi', value: sum(shipped), budget: BUDGETS.shippedTotalKb },
 ];

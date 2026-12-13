@@ -120,6 +120,44 @@ describe('audit 3D 2026-12-13', () => {
     ).toBe('npc-test');
   });
 
+  it('interaction : un personnage derriere son ecran ne masque pas le poste', () => {
+    // Geometrie reelle des Bureaux : Thomas assis (-5,53 ; -7,02) derriere
+    // l ecran interactif de son poste (-5,5 ; -6,1), joueur dans l allee
+    // d entree (x = -7) regardant vers le fond. Le score rapportait la
+    // distance a l atteinte de chacun (3,9 m pour un personnage, 2,6 m
+    // pour un poste) : Thomas gagnait tout le long de l allee et l invite
+    // « Utiliser » n apparaissait jamais en avancant droit, d ou les
+    // timeouts e2e « travailler sur place » des runs CI n°62 et 63.
+    const poste: Scene3DNode = {
+      id: 'poste-test',
+      kind: 'box',
+      position: [-5.5, 0.95, -6.1],
+      size: [0.6, 0.44, 0.05],
+      material: { color: [1, 1, 1], roughness: 1, metallic: 0 },
+      interactive: { kind: 'workstation', targetId: 'offices', label: 'Poste', verbe: 'Utiliser' },
+    };
+    const thomas: Scene3DNode = {
+      id: 'npc-thomas-test',
+      kind: 'cylinder',
+      position: [-5.53, 0, -7.02],
+      radius: 0.28,
+      height: 1.75,
+      material: { color: [1, 1, 1], roughness: 1, metallic: 0 },
+      interactive: { kind: 'npc', targetId: 'npc-thomas', label: 'Thomas', verbe: 'Parler a' },
+    };
+    for (const z of [-4.1, -4.6]) {
+      expect(
+        interactionLaPlusProche([poste, thomas], [-7, 1.62, z], [0, 0, -1], 2.6)?.id,
+        `allee z=${z}`,
+      ).toBe('poste-test');
+    }
+    // Depuis le seuil, le poste est hors de portee mais Thomas reste
+    // abordable de loin : l atteinte longue des personnages est conservee.
+    expect(
+      interactionLaPlusProche([poste, thomas], [-7, 1.62, -3.6], [0, 0, -1], 2.6)?.id,
+    ).toBe('npc-thomas-test');
+  });
+
   it('profils : plus de plafond d instances, degradation auto seulement', () => {
     for (const profil of Object.values(QUALITY_PROFILES)) {
       expect(profil).not.toHaveProperty('maxInstances');

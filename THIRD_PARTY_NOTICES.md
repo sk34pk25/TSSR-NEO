@@ -133,3 +133,74 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+## Poste Linux dans le navigateur (v86 et image Buildroot)
+
+Les postes du campus embarquent un vrai mini Linux qui tourne dans le
+navigateur. Les fichiers vivent dans `assets/linux/` et sont servis sous
+`dist/assets/linux/` en **chargement paresseux uniquement** : ils ne sont
+ni references par la page d entree, ni precaches par le service worker,
+et ne sont telecharges qu a la premiere ouverture d un poste.
+
+| Fichier                  | Composant                              | Licence      |
+| ------------------------ | -------------------------------------- | ------------ |
+| `libv86.js`, `v86.wasm`  | v86 0.5.494, emulateur x86 WebAssembly | BSD-2-Clause |
+| `buildroot-bzimage.bin`  | image reconstruite par TSSR NEO (Buildroot 2025.02.20, noyau 6.12.117, BusyBox 1.37.0) | voir ci-dessous |
+| `seabios.bin`            | SeaBIOS rel-1.16.2                     | LGPL-3.0     |
+| `vgabios.bin`            | SeaVGABIOS rel-1.16.2                  | LGPL-3.0     |
+| `LICENSE-v86.txt`        | texte de licence de v86, livre tel quel | BSD-2-Clause |
+
+v86 vient de https://github.com/copy/v86 (version 0.5.494). Son texte de
+licence complet est livre avec l application dans
+`assets/linux/LICENSE-v86.txt` (copie dans `dist/assets/linux/`) et
+reproduit a la fin de cette section.
+
+L image `buildroot-bzimage.bin` est **reconstruite par TSSR NEO**
+(2026-12-13) avec Buildroot 2025.02.20 LTS. Elle contient :
+
+- le noyau Linux 6.12.117 LTS, sous licence **GPL-2.0** ;
+- BusyBox 1.37.0, sous licence **GPL-2.0** ;
+- musl 1.2.6, sous licence **MIT** ;
+- libgcc (GCC 13.4.0), **GPL-3.0 avec exception GCC** ;
+- Buildroot lui-meme sous **GPL-2.0-or-later** (les composants de
+  l image gardent chacun leur licence propre).
+
+SeaBIOS/SeaVGABIOS rel-1.16.2 : **LGPL-3.0**, builds non modifies
+du projet v86.
+
+**Sources correspondantes** : voir `assets/linux/SOURCES.md`,
+servi a cote des binaires (empreintes SHA-256, versions, offre
+ecrite de 3 ans). Le paquet complet produit par
+`make legal-info` (archives de chaque paquet, patches,
+configurations Buildroot/noyau/BusyBox, overlay, scripts de
+construction) et les sources SeaBIOS sont publies en assets de la
+Release GitHub du depot qui accompagne cette version.
+Configurations versionnees dans `assets/linux/config/`.
+Textes de licence servis a cote des binaires : `LICENSE-v86.txt`,
+`GPL-2.0.txt`, `GPL-3.0.txt`, `LGPL-3.0.txt`.
+
+### Licence BSD-2-Clause (v86)
+
+```
+Copyright (c) 2012, The v86 contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```

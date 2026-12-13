@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { workspaceAliases } from '../../config/aliases.ts';
 import { assets3d } from './plugins/assets-3d.ts';
+import { assetsLinux } from './plugins/assets-linux.ts';
 import { serviceWorkerPrecache } from './plugins/sw-precache.ts';
 
 // Chemin de base : compatible avec un sous-repertoire GitHub Pages
@@ -10,7 +11,10 @@ const base = process.env.TSSR_BASE_PATH ?? '/';
 
 export default defineConfig({
   base,
-  plugins: [react(), assets3d(), serviceWorkerPrecache({ base })],
+  // assetsLinux avant le precache : le service worker voit les fichiers
+  // dans son empreinte de version, sans jamais les precacher (ils ne sont
+  // pas references par la page d entree, telecharges a l ouverture d un poste).
+  plugins: [react(), assets3d(), assetsLinux(), serviceWorkerPrecache({ base })],
   resolve: { alias: workspaceAliases },
   define: {
     __TSSR_BASE_PATH__: JSON.stringify(base),

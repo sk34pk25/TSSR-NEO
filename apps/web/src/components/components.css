@@ -1105,3 +1105,167 @@
   font-size: var(--neo-fs-sm);
   color: var(--neo-text-muted);
 }
+
+/* ------------------------------------------- postes Linux du campus */
+/* Le bureau du poste occupe presque tout le panneau : c est un lieu de
+   travail, pas une vignette. La piece reste visible autour. */
+.interaction--poste {
+  inset: 3% 2% 2% 2%;
+  max-height: none;
+}
+.interaction--poste .interaction__corps {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+}
+.poste-linux {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+  background: linear-gradient(135deg, #173a5e 0%, #2b6cb0 55%, #63b3ed 100%);
+  border-radius: 0 0 var(--neo-radius-lg) var(--neo-radius-lg);
+}
+.poste-linux__barre {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--neo-space-4);
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  background: rgba(0, 0, 0, 0.38);
+  font-size: var(--neo-fs-sm);
+}
+.poste-linux__reseau--panne { color: #feb2b2; font-weight: 600; }
+.poste-linux__reseau--ok { color: #9ae6b4; font-weight: 600; }
+.poste-linux__corps {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 18px;
+  padding: 18px;
+}
+.poste-linux__icones {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 150px;
+  flex-shrink: 0;
+}
+.poste-linux__icone {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  cursor: pointer;
+  text-align: left;
+  font-size: var(--neo-fs-sm);
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.poste-linux__icone:hover,
+.poste-linux__icone:focus-visible { background: rgba(255, 255, 255, 0.2); }
+.poste-linux__changer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  font-size: var(--neo-fs-xs);
+}
+.poste-linux__changer select { width: 100%; }
+.poste-linux__fenetre {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 15, 25, 0.94);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+}
+.poste-linux__fenetre-barre {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--neo-space-3);
+  padding: 9px 14px;
+  background: #1a202c;
+  font-size: var(--neo-fs-sm);
+}
+.poste-linux__terminal {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px;
+  cursor: text;
+  font-family: var(--neo-font-mono);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #c6f6d5;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.poste-linux__terminal:focus { outline: 2px solid var(--neo-accent); outline-offset: -2px; }
+.poste-linux__curseur { background: #c6f6d5; color: #000; }
+.poste-linux__aide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 9px 14px;
+  border-top: 1px solid #2d3748;
+  font-size: var(--neo-fs-sm);
+  color: #e2e8f0;
+}
+.poste-linux__aide button {
+  background: #2d3748;
+  color: #e2e8f0;
+  border: 1px solid #4a5568;
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-family: var(--neo-font-mono);
+  font-size: var(--neo-fs-xs);
+  cursor: pointer;
+}
+.poste-linux__aide button:hover:not(:disabled) { background: #3b4a63; }
+.poste-linux__aide button:disabled { opacity: 0.45; cursor: wait; }
+.poste-linux__evenement { color: #9ae6b4; font-weight: 600; }
+.poste-linux__erreur { color: #feb2b2; }
+.poste-linux__panneau {
+  position: absolute;
+  top: 56px;
+  left: 18px;
+  z-index: 5;
+  width: min(440px, calc(100% - 36px));
+  max-height: calc(100% - 120px);
+  overflow: auto;
+  background: rgba(255, 255, 255, 0.97);
+  color: #1a202c;
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+}
+.poste-linux__panneau h3 { margin: 0 0 8px; font-size: 16px; }
+.poste-linux__panneau p,
+.poste-linux__panneau li { font-size: 13.5px; line-height: 1.55; }
+.poste-linux__panneau ul { margin: 0 0 8px 18px; padding: 0; }
+.poste-linux__panneau code {
+  background: #edf2f7;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 12.5px;
+}
+.poste-linux__panneau-fermer {
+  float: right;
+  border: none;
+  background: #edf2f7;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  cursor: pointer;
+}
+@media (max-width: 700px) {
+  .poste-linux__icones { display: none; }
+  .poste-linux__corps { padding: 10px; }
+}

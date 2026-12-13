@@ -334,6 +334,12 @@ export function Campus3D({
     rendererRef.current?.setQuality(profile);
   }, [profile]);
 
+  // Un outil ouvert (poste Linux surtout) prend le processeur : le campus
+  // derriere lui cesse de dessiner jusqu a la fermeture.
+  useEffect(() => {
+    rendererRef.current?.setPause?.(ouvert !== undefined);
+  }, [ouvert, status]);
+
   // Boucle d entree : deplacement, projection des etiquettes, statistiques.
   useEffect(() => {
     if (status !== 'pret') return undefined;
@@ -344,7 +350,7 @@ export function Campus3D({
     let dernieresStats = 0;
     const loop = (now: number): void => {
       const renderer = rendererRef.current;
-      if (renderer) {
+      if (renderer && !ouvertRef.current) {
         const input = inputFromKeys(pressedRef.current, commandesRef.current);
         const camera = controllerRef.current.update(input, now - last);
         renderer.setCamera(reduceMotion ? { ...camera, transitionMs: 0 } : camera);
@@ -643,6 +649,21 @@ export function Campus3D({
             if (kind === 'door') {
               onSonRef.current('porte-ouverte');
               enterZone(targetId);
+              return;
+            }
+            /*
+             * Cliquer un ecran, une baie ou une personne ouvre directement
+             * l outil sur place, comme la touche d interaction a portee :
+             * le poste de Camille s ouvre sur le compte de Camille.
+             */
+            if (kind === 'workstation' || kind === 'rack' || kind === 'npc') {
+              ouvertRef.current = true;
+              ouvertCibleRef.current = hit.interactive;
+              if (kind === 'npc') vieRef.current?.engager(targetId, true);
+              setOuvert(hit.interactive);
+              onSonRef.current('panneau-ouvert');
+              if (kind === 'npc') onParoleRef.current(true);
+              pressedRef.current.clear();
               return;
             }
             const zone = zoneById(targetId);

@@ -45,6 +45,7 @@ export type RouteName =
   | 'a-propos'
   | 'parcours'
   | 'campus'
+  | 'postes'
   | 'mission'
   | 'laboratoire'
   | 'supervision'
@@ -64,6 +65,7 @@ const KNOWN_ROUTES: RouteName[] = [
   'a-propos',
   'parcours',
   'campus',
+  'postes',
   'mission',
   'laboratoire',
   'supervision',

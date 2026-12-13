@@ -344,6 +344,7 @@ export class ThreeRenderer implements Renderer3D {
   private materiauxLambert = new WeakMap<THREE.Material, THREE.MeshLambertMaterial>();
   private profile: QualityProfile;
   private frame: number | undefined;
+  private enPause = false;
   private raycaster = new THREE.Raycaster();
   private description: Scene3D | undefined;
   private frameTimes: number[] = [];
@@ -1358,10 +1359,22 @@ export class ThreeRenderer implements Renderer3D {
     this.camera.updateProjectionMatrix();
   }
 
+  setPause(pause: boolean): void {
+    this.enPause = pause;
+    if (!pause) this.horloge.getDelta();
+  }
+
   start(): void {
     if (this.frame !== undefined || typeof requestAnimationFrame === 'undefined') return;
     let last = performance.now();
     const loop = (now: number): void => {
+      if (this.enPause) {
+        // Un poste Linux ouvert emule un processeur : dessiner le campus
+        // derriere lui affame le demarrage, surtout en rendu logiciel.
+        last = now;
+        this.frame = requestAnimationFrame(loop);
+        return;
+      }
       const delta = now - last;
       // Cadence plafonnee au profil : dessiner plus vite que la cible ne
       // sert a rien et affame le fil principal sur les machines faibles.

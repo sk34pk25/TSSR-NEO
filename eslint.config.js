@@ -13,6 +13,9 @@ export default tseslint.config(
       'reports/**',
       'tests/e2e/__captures__/**',
       'playwright-report/**',
+      // Bibliotheque tierce minifiee du mini Linux (v86, BSD-2-Clause) :
+      // ce n est pas notre code, elle n est ni relue ni reformatee ici.
+      'assets/linux/**',
     ],
   },
   js.configs.recommended,

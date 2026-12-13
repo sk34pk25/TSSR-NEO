@@ -205,7 +205,18 @@ export function interactionLaPlusProche(
       continue;
     }
 
-    const score = alignement - distance / atteinte;
+    /*
+     * La distance est rapportee a la portee commune, pas a l atteinte de
+     * chacun : diviser par l atteinte donnait aux personnages (3,9 m) un
+     * bonus systematique sur les postes (2,6 m). Thomas assis derriere son
+     * ecran masquait ainsi son propre poste tout le long de l allee des
+     * Bureaux : l invite proposait « Parler a » la ou l on regardait
+     * l ecran, et « Utiliser » n apparaissait que dans une fenetre etroite
+     * de position et d angle (e2e « travailler sur place » en timeout,
+     * runs CI n°62 et 63). L atteinte longue des personnages reste une
+     * condition d eligibilite, pas une priorite.
+     */
+    const score = alignement - distance / portee;
     if (!meilleur || score > meilleur.score) meilleur = { node, score };
   }
   return meilleur?.node;
@@ -257,6 +268,8 @@ export interface Renderer3D {
   resize(): void;
   start(): void;
   stop(): void;
+  /** Suspend le dessin (un poste Linux ouvert a besoin du processeur). */
+  setPause?(pause: boolean): void;
   pick(clientX: number, clientY: number): PickHit | undefined;
   /** Projette un point de la scene en coordonnees d ecran, pour l habillage DOM. */
   project(position: Vec3): { x: number; y: number; visible: boolean };

@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { npcById, roleLibelle, type InteractiveSpec } from '@tssr/rendering';
-import { TerminalPanel, terminalAdapter } from './TerminalPanel.tsx';
+import { PosteLinux } from './PosteLinux.tsx';
 import { useSession, useSimValue } from '../state/hooks.ts';
 
 
@@ -71,10 +71,9 @@ interface CampusInteractionProps {
  * panneau ouvre le vrai outil par-dessus la vue, et se referme sans avoir
  * quitte les lieux.
  *
- * Rien n est simule deux fois : le terminal est le terminal du moteur, la baie
- * montre l etat reel des equipements. Quand aucune infrastructure n est
- * chargee, le panneau le dit et propose d en demarrer une, plutot que
- * d afficher un decor vide.
+ * Rien n est simule deux fois : un poste ouvre le vrai mini Linux de la
+ * personne, relie au reseau simule par le pont campus ; une baie montre
+ * l etat reel des equipements.
  */
 export function CampusInteraction({ interaction, onFermer }: CampusInteractionProps): JSX.Element {
   const session = useSession();
@@ -86,15 +85,6 @@ export function CampusInteraction({ interaction, onFermer }: CampusInteractionPr
    * memorisation standard ne peut pas savoir qu il faut recalculer. Le numero
    * de version joue ce role, comme partout ailleurs dans l application.
    */
-  const machines = useSimValue(version, () => world?.state.systems ?? []);
-  const [machineChoisie, setMachineChoisie] = useState('');
-  const machineId = machineChoisie !== '' ? machineChoisie : (machines[0]?.id ?? '');
-
-  const terminal = useMemo(() => {
-    if (!world || machineId === '') return undefined;
-    const cree = world.terminal(machineId);
-    return cree ? terminalAdapter(cree) : undefined;
-  }, [world, machineId]);
 
   const equipements = useSimValue(version, () =>
     (world?.state.network.nodes ?? []).filter(
@@ -102,8 +92,25 @@ export function CampusInteraction({ interaction, onFermer }: CampusInteractionPr
     ),
   );
 
+  /*
+   * Un poste ouvert dans le campus doit etre relie a l infrastructure :
+   * sans monde charge, on demarre le laboratoire libre, qui porte la panne
+   * de Camille et le reseau de tout le campus.
+   */
+  useEffect(() => {
+    if (interaction.kind === 'workstation' && session.world === undefined) {
+      session.startFreeLab();
+      setVersion((v) => v + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interaction.kind]);
+
   return (
-    <div className="interaction" role="dialog" aria-label={interaction.label}>
+    <div
+      className={interaction.kind === 'workstation' ? 'interaction interaction--poste' : 'interaction'}
+      role="dialog"
+      aria-label={interaction.label}
+    >
       <div className="interaction__entete">
         <div>
           <strong>{interaction.label}</strong>
@@ -112,65 +119,15 @@ export function CampusInteraction({ interaction, onFermer }: CampusInteractionPr
           )}
         </div>
         <button type="button" className="neo-btn neo-btn--sm neo-btn--ghost" onClick={onFermer}>
-          Fermer (Echap)
+          {interaction.kind === 'workstation' ? 'Fermer le poste' : 'Fermer (Echap)'}
         </button>
       </div>
 
       <div className="interaction__corps">
         {interaction.kind === 'npc' ? (
           <Dialogue npcId={interaction.targetId} />
-        ) : world === undefined ? (
-          <div className="neo-card">
-            <h3 style={{ marginTop: 0 }}>Aucune infrastructure chargee</h3>
-            <p className="neo-muted">
-              Ce poste existe, mais il n est relie a aucune infrastructure pour l instant. Demarrez
-              le laboratoire libre pour en instancier une, ou lancez une intervention depuis
-              l accueil.
-            </p>
-            <button
-              type="button"
-              className="neo-btn neo-btn--primary"
-              onClick={() => {
-                session.startFreeLab();
-                setVersion((v) => v + 1);
-              }}
-            >
-              Demarrer le laboratoire libre
-            </button>
-          </div>
         ) : interaction.kind === 'workstation' ? (
-          <>
-            <label className="neo-row" style={{ gap: 8, marginBottom: 8 }}>
-              <span className="neo-muted">Machine</span>
-              <select
-                className="neo-select"
-                style={{ width: 'auto' }}
-                value={machineId}
-                onChange={(event) => setMachineChoisie(event.target.value)}
-                aria-label="Machine cible du terminal"
-              >
-                {machines.map((machine) => (
-                  <option key={machine.id} value={machine.id}>
-                    {machine.hostname} ({machine.os})
-                  </option>
-                ))}
-              </select>
-            </label>
-            {terminal ? (
-              <TerminalPanel
-                key={machineId}
-                console={terminal}
-                title={machines.find((m) => m.id === machineId)?.hostname ?? 'terminal'}
-                intro={'Terminal simule. Tapez "aide" pour la liste exacte des commandes.'}
-                onCommand={() => {
-                  session.tick();
-                  setVersion((v) => v + 1);
-                }}
-              />
-            ) : (
-              <p className="neo-muted">Aucune machine accessible depuis ce poste.</p>
-            )}
-          </>
+          <PosteLinux posteIdInitial={interaction.targetId} onFermer={onFermer} />
         ) : (
           <div className="neo-scroll">
             {equipements.length === 0 ? (

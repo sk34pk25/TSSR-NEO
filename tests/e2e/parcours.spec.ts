@@ -384,17 +384,22 @@ test.describe('travailler sur place', () => {
     const outil = page.getByRole('dialog', { name: /Poste|Baie|Console/ });
     await expect(outil).toBeVisible();
 
-    // Sans infrastructure, l outil le dit au lieu d afficher un decor vide.
-    await expect(outil.getByText('Aucune infrastructure chargee')).toBeVisible();
-    await outil.getByRole('button', { name: 'Demarrer le laboratoire libre' }).click();
+    // Le poste ouvert dans le campus est un vrai mini Linux : on attend
+    // son prompt reel, puis on y tape une vraie commande.
+    const terminal = outil.getByTestId('poste-linux-terminal');
+    await expect(terminal).toBeVisible();
+    await expect
+      .poll(async () => (await terminal.textContent()) ?? '', { timeout: 120_000 })
+      .toMatch(/@[A-Z0-9-]+:~\$/);
+    await terminal.click();
+    await page.keyboard.type('ip a\n', { delay: 20 });
+    await expect
+      .poll(async () => (await terminal.textContent()) ?? '', { timeout: 30_000 })
+      .toContain('eth0');
 
-    // Le terminal ouvert dans le campus est le vrai terminal du moteur.
-    await outil.getByLabel(/Saisie de commande/).fill('ip a');
-    await outil.getByRole('button', { name: /Executer la commande/ }).click();
-    await expect(outil.getByRole('log')).toContainText('10.20.');
-
-    // Et l on referme sans avoir change d ecran.
-    await page.keyboard.press('Escape');
+    // Et l on referme sans avoir change d ecran. Echap appartient au
+    // terminal Linux, la fermeture passe par le bouton du bureau.
+    await outil.getByRole('button', { name: 'Retour au campus' }).click();
     await expect(outil).toBeHidden();
     expect(page.url()).toContain('#/campus');
   });

@@ -1831,7 +1831,19 @@ function pointsDInteraction(zone: CampusZone): Scene3DNode[] {
   const fond = cz - versCouloir * (profondeur / 2 - 1.4);
   const gauche = cx - largeur / 2;
 
-  const poste = (id: string, position: Vec3, yaw: number, libelle: string): void => {
+  /*
+   * Chaque ecran manipulable designe un poste precis du registre des postes
+   * Linux (apps/web/src/postes/registry.ts) : cliquer l ecran de Camille
+   * ouvre le compte de Camille, pas un terminal generique. Le rendu ne
+   * connait que l identifiant, l application fait le lien.
+   */
+  const poste = (
+    id: string,
+    position: Vec3,
+    yaw: number,
+    libelle: string,
+    posteId: string,
+  ): void => {
     const c = Math.cos(yaw);
     const sn = Math.sin(yaw);
     const decalage: Vec3 = [-0.05, 0.95, -0.2];
@@ -1851,9 +1863,10 @@ function pointsDInteraction(zone: CampusZone): Scene3DNode[] {
       static: true,
       interactive: {
         kind: 'workstation',
-        targetId: zone.id,
+        targetId: posteId,
         label: libelle,
-        description: 'Ouvre un terminal sur une machine reelle de l infrastructure simulee.',
+        description:
+          'Ouvre le bureau de ce poste : vrai mini Linux, compte de la personne, reseau du campus.',
         verbe: 'Utiliser',
       },
     });
@@ -1883,18 +1896,30 @@ function pointsDInteraction(zone: CampusZone): Scene3DNode[] {
   };
 
   switch (zone.id) {
+    case 'reception':
+      // Ecran sur la banque d accueil, du cote de Lea.
+      poste(
+        `${zone.id}-poste-interactif`,
+        [cx - 1.4, 0, fond + versCouloir * 0.2],
+        0,
+        'Poste de Lea Moreau (accueil)',
+        'pc-lea',
+      );
+      break;
     case 'offices':
       poste(
         `${zone.id}-poste-interactif`,
         [cx - 3.35, 0, fond + versCouloir * 3.7],
         Math.PI,
-        'Poste utilisateur',
+        'Poste de Camille Renard',
+        'pc-camille',
       );
       poste(
         `${zone.id}-poste-interactif-b`,
         [cx + 1.45, 0, fond + versCouloir * 3.7],
         Math.PI,
-        'Poste utilisateur',
+        'Poste de Thomas Baillet',
+        'pc-thomas',
       );
       break;
     case 'command-center':
@@ -1902,7 +1927,26 @@ function pointsDInteraction(zone: CampusZone): Scene3DNode[] {
         `${zone.id}-poste-interactif`,
         [cx + 1.35, 0, cz + versCouloir * 1.6],
         zone.doorSide === 'south' ? 0 : Math.PI,
-        'Console de supervision',
+        'Console de Nadia Fournier (supervision)',
+        'pc-nadia',
+      );
+      break;
+    case 'knowledge':
+      poste(
+        `${zone.id}-poste-interactif`,
+        [cx - 1.4, 0, cz + versCouloir * 0.4],
+        Math.PI / 2,
+        'Poste de consultation NEO Knowledge',
+        'pc-knowledge',
+      );
+      break;
+    case 'personal-space':
+      poste(
+        `${zone.id}-poste-interactif`,
+        [cx, 0, fond + versCouloir * 0.55],
+        0,
+        'Votre poste de technicien',
+        'pc-personnel',
       );
       break;
     case 'training-lab':
@@ -1910,13 +1954,15 @@ function pointsDInteraction(zone: CampusZone): Scene3DNode[] {
         `${zone.id}-poste-interactif`,
         [gauche + 2, 0, fond + versCouloir * 4.4],
         Math.PI / 2,
-        'Poste de formation',
+        'Poste de Marc Villard (formateur)',
+        'pc-marc',
       );
       poste(
         `${zone.id}-poste-interactif-b`,
         [cx + largeur / 2 - 2, 0, fond + versCouloir * 4.4],
         -Math.PI / 2,
-        'Poste de formation',
+        'Poste de formation LAB-01',
+        'lab-formation-01',
       );
       baie(
         `${zone.id}-baie-interactive`,
@@ -1925,6 +1971,21 @@ function pointsDInteraction(zone: CampusZone): Scene3DNode[] {
       );
       break;
     case 'network-room':
+      // Portable de Yanis sur l etabli, et console de la baie de brassage.
+      poste(
+        `${zone.id}-poste-interactif`,
+        [cx + 1.85, 0, cz + versCouloir * 0.6],
+        0.3,
+        'Portable de Yanis Delorme',
+        'portable-yanis',
+      );
+      poste(
+        `${zone.id}-console-interactive`,
+        [gauche + 3.1, 0, fond - versCouloir * 0.55],
+        versCouloir > 0 ? 0 : Math.PI,
+        'Console reseau (baie de brassage)',
+        'console-reseau',
+      );
       baie(
         `${zone.id}-baie-interactive`,
         [gauche + 2.0, 0, fond - versCouloir * 0.55],
@@ -1932,6 +1993,13 @@ function pointsDInteraction(zone: CampusZone): Scene3DNode[] {
       );
       break;
     case 'datacenter':
+      poste(
+        `${zone.id}-poste-interactif`,
+        [cx - 1.2, 0, fond - versCouloir * 0.55],
+        versCouloir > 0 ? 0 : Math.PI,
+        'Console du serveur srv-neo',
+        'srv-neo',
+      );
       baie(
         `${zone.id}-baie-interactive`,
         [cx - 2.35, 0, fond - versCouloir * 0.55],
@@ -1939,6 +2007,13 @@ function pointsDInteraction(zone: CampusZone): Scene3DNode[] {
       );
       break;
     case 'lab-builder':
+      poste(
+        `${zone.id}-poste-interactif`,
+        [cx - 2.5, 0, cz + 0.25],
+        -0.5,
+        'Poste du laboratoire libre LAB-02',
+        'lab-libre-01',
+      );
       baie(
         `${zone.id}-baie-interactive`,
         [cx + 2.1, 0, fond - versCouloir * 0.55],

@@ -244,6 +244,12 @@ export function AppShell({ children, variant = 'page' }: AppShellProps): JSX.Ele
         run: () => navigate('supervision'),
       },
       { id: 'nav-tickets', label: 'Tickets', hint: 'navigation', run: () => navigate('tickets') },
+      {
+        id: 'nav-postes',
+        label: 'Postes du campus (Linux reel)',
+        hint: 'pratiquer',
+        run: () => navigate('postes'),
+      },
     );
     for (const mission of session.missions) {
       const title = typeof mission.title === 'string' ? mission.title : mission.id;

@@ -8,6 +8,7 @@ import { DiagnosticsView } from './views/DiagnosticsView.tsx';
 import { HomeView } from './views/HomeView.tsx';
 import { LabView } from './views/LabView.tsx';
 import { ParcoursView } from './views/ParcoursView.tsx';
+import { PostesView } from './views/PostesView.tsx';
 import { MissionView } from './views/MissionView.tsx';
 import { ReviewView } from './views/ReviewView.tsx';
 import { SettingsView } from './views/SettingsView.tsx';
@@ -70,6 +71,8 @@ function CurrentView(): JSX.Element {
       return <ParcoursView />;
     case 'campus':
       return <CampusView />;
+    case 'postes':
+      return <PostesView />;
     case 'mission':
       return <MissionView />;
     case 'laboratoire':
@@ -104,7 +107,7 @@ export function App(): JSX.Element {
   const variant =
     route.name === 'campus'
       ? 'lieu'
-      : route.name === 'mission' || route.name === 'laboratoire'
+      : route.name === 'mission' || route.name === 'laboratoire' || route.name === 'postes'
         ? 'large'
         : 'page';
 

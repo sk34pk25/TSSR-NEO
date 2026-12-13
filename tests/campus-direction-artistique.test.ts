@@ -266,12 +266,17 @@ describe('interaction contextuelle', () => {
     for (const node of manipulables) {
       expect(node.interactive?.verbe, node.id).toBeTruthy();
     }
-    for (const zoneId of ['offices', 'network-room', 'datacenter', 'training-lab']) {
+    // Les baies visent leur zone ; les postes visent le poste Linux precis
+    // de la personne (compte, fichiers et reseau propres).
+    for (const zoneId of ['network-room', 'datacenter', 'training-lab']) {
       expect(
         manipulables.some((node) => node.interactive?.targetId === zoneId),
         zoneId,
       ).toBe(true);
     }
+    const cibles = manipulables.map((node) => node.interactive?.targetId);
+    expect(cibles).toContain('pc-camille');
+    expect(cibles).toContain('pc-thomas');
   });
 
   it('ne propose que ce qui est proche et regarde', () => {
