@@ -26,6 +26,10 @@ test('aucun moteur graphique ni modele n est telecharge', async ({ page }) => {
     }
   });
   await page.goto('./#/campus');
+  // Attendre l etat reel (le blocage affiche) avant la fenetre d observation.
+  await expect(
+    page.getByRole('heading', { name: /necessite actuellement un ordinateur/ }),
+  ).toBeVisible();
   await page.waitForTimeout(2500);
   expect(lourds, 'ressources lourdes telechargees').toEqual([]);
 });

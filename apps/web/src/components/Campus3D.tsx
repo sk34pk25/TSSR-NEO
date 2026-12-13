@@ -203,6 +203,15 @@ export function Campus3D({
     })(),
   );
   const pressedRef = useRef<Set<string>>(new Set());
+  /*
+   * Touches memorisees entre deux images : a tres basse cadence (rendu
+   * logiciel), un appui court peut commencer et finir entre deux images ;
+   * sans memoire, la boucle ne le voyait jamais et le joueur restait sur
+   * place (run CI n°67). Une touche relachee avant d avoir ete lue reste
+   * donc active jusqu a la prochaine image, puis est relachee.
+   */
+  const touchesVuesRef = useRef<Set<string>>(new Set());
+  const aRelacherRef = useRef<Set<string>>(new Set());
   const rafRef = useRef<number | undefined>(undefined);
   const draggingRef = useRef(false);
   const pointerDownRef = useRef<{ x: number; y: number } | undefined>(undefined);
@@ -352,6 +361,12 @@ export function Campus3D({
       const renderer = rendererRef.current;
       if (renderer && !ouvertRef.current) {
         const input = inputFromKeys(pressedRef.current, commandesRef.current);
+        for (const code of pressedRef.current) touchesVuesRef.current.add(code);
+        for (const code of aRelacherRef.current) {
+          pressedRef.current.delete(code);
+          touchesVuesRef.current.delete(code);
+        }
+        aRelacherRef.current.clear();
         const camera = controllerRef.current.update(input, now - last);
         renderer.setCamera(reduceMotion ? { ...camera, transitionMs: 0 } : camera);
 
@@ -511,9 +526,11 @@ export function Campus3D({
         setOuvert(aPorteeRef.current);
         onSonRef.current('panneau-ouvert');
         if (aPorteeRef.current.kind === 'npc') onParoleRef.current(true);
-        pressedRef.current.clear();
+        pressedRef.current.clear(); touchesVuesRef.current.clear(); aRelacherRef.current.clear();
         return;
       }
+      aRelacherRef.current.delete(event.code);
+      if (!event.repeat) touchesVuesRef.current.delete(event.code);
       pressedRef.current.add(event.code);
       if (
         ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyQ', 'ArrowUp', 'ArrowDown'].includes(
@@ -524,9 +541,15 @@ export function Campus3D({
       }
     };
     const onUp = (event: KeyboardEvent): void => {
-      pressedRef.current.delete(event.code);
+      if (touchesVuesRef.current.has(event.code)) {
+        pressedRef.current.delete(event.code);
+        touchesVuesRef.current.delete(event.code);
+      } else if (pressedRef.current.has(event.code)) {
+        // Pas encore lue par une image : elle le sera a la prochaine.
+        aRelacherRef.current.add(event.code);
+      }
     };
-    const onBlur = (): void => pressedRef.current.clear();
+    const onBlur = (): void => pressedRef.current.clear(); touchesVuesRef.current.clear(); aRelacherRef.current.clear();
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
     window.addEventListener('blur', onBlur);
@@ -663,7 +686,7 @@ export function Campus3D({
               setOuvert(hit.interactive);
               onSonRef.current('panneau-ouvert');
               if (kind === 'npc') onParoleRef.current(true);
-              pressedRef.current.clear();
+              pressedRef.current.clear(); touchesVuesRef.current.clear(); aRelacherRef.current.clear();
               return;
             }
             const zone = zoneById(targetId);

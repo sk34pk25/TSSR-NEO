@@ -82,7 +82,7 @@ test.describe('agent joueur debutant', () => {
       if (await dialogue.isVisible().catch(() => false)) {
         await page.getByRole('button', { name: 'Passer' }).click();
       }
-      await page.waitForTimeout(500);
+      await expect(page.locator('main')).toBeVisible();
       await expect(
         page.getByText(/Aucune mission en cours|Aucune competence suivie|Aucun parcours installe/),
         route,

@@ -144,12 +144,29 @@ export class CampusCameraController {
   /** Applique une image d entree et renvoie l etat de camera correspondant. */
   update(input: ControllerInput, deltaMs: number): CameraState {
     /*
-     * Plafond a 100 ms : a 64 ms, une machine a 8 images/s avancait a
-     * moitie de la vitesse reelle et les deplacements devenaient
-     * interminables. La collision est balayee axe par axe, un pas de
-     * 32 cm a pleine vitesse ne traverse aucun mur.
+     * Temps reel, en sous-pas : plafonner le delta a 100 ms faisait avancer
+     * une machine a 2 images/s (rendu logiciel d integration) a un cinquieme
+     * de la vitesse reelle, pendant que les personnages, eux, avancaient en
+     * temps reel. Les appuis courts ne menaient nulle part et l invite
+     * d interaction n apparaissait jamais (run CI n°67). On decoupe donc le
+     * temps ecoule (plafonne a 160 ms : au-dela, un appui court depasserait
+     * sa cible a chaque image) en sous-pas de
+     * 50 ms au plus : collision balayee a chaque sous-pas, aucun mur
+     * traverse, et meme distance parcourue quelle que soit la cadence.
+     * La rotation souris, deja en radians, ne s applique qu une fois.
      */
-    const delta = Math.min(100, deltaMs) / 1000;
+    const total = Math.min(160, Math.max(0, deltaMs));
+    const sousPas = Math.max(1, Math.ceil(total / 50));
+    for (let i = 0; i < sousPas; i += 1) {
+      this.pas(
+        i === 0 ? input : { ...input, yaw: 0, pitch: 0 },
+        total / sousPas / 1000,
+      );
+    }
+    return this.toCameraState();
+  }
+
+  private pas(input: ControllerInput, delta: number): void {
     const libre = this.mode !== 'inspection' && this.mode !== 'tactical';
 
     if (libre) {
@@ -196,7 +213,6 @@ export class CampusCameraController {
       this.inspectTarget = undefined;
     }
 
-    return this.toCameraState();
   }
 
   /** Position et orientation courantes, pour les restituer plus tard. */

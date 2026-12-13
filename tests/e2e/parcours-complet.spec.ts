@@ -19,23 +19,41 @@ async function chercherUnObjet(
    * droit devant suffisent. Le balayage ne sert plus qu au repli, pour les
    * personnes qui, elles, se deplacent.
    */
+  /*
+   * Une seule lecture par verification : en rendu logiciel, chaque aller-
+   * retour Playwright attend le fil principal sature par le campus, et
+   * deux lectures par pas faisaient expirer la recherche entiere.
+   */
   const trouve = async (): Promise<boolean> => {
-    if ((await invite.count()) === 0) return false;
-    return attendu.test((await invite.textContent()) ?? '');
+    void invite;
+    const texte = await page
+      .evaluate(
+        () => document.querySelector('.campus3d__invite')?.textContent ?? '',
+      )
+      .catch(() => '');
+    return attendu.test(texte);
+  };
+
+  /*
+   * Appuis calibres en temps reel : le deplacement du campus avance
+   * desormais en temps reel quelle que soit la cadence (sous-pas), et une
+   * touche relachee entre deux images est memorisee. Un appui fixe produit
+   * donc la meme distance en rendu logiciel d integration que sur un poste
+   * rapide, sans sonder l invite pendant l appui (ce qui bloquait le fil
+   * principal et faisait marcher le joueur trop loin).
+   */
+  const maintenir = async (touche: string, dureeMs: number): Promise<void> => {
+    // Un seul aller-retour pour l appui entier, meme raison que ci-dessus.
+    await page.keyboard.press(touche, { delay: dureeMs });
+    await page.waitForTimeout(120);
   };
 
   const pivoter = async (touche: 'ArrowRight' | 'ArrowLeft'): Promise<void> => {
-    await page.keyboard.down(touche);
-    await page.waitForTimeout(150);
-    await page.keyboard.up(touche);
-    await page.waitForTimeout(110);
+    await maintenir(touche, 150);
   };
 
   for (let pas = 0; pas < 8 && !(await trouve()); pas += 1) {
-    await page.keyboard.down('KeyZ');
-    await page.waitForTimeout(260);
-    await page.keyboard.up('KeyZ');
-    await page.waitForTimeout(130);
+    await maintenir('KeyZ', 260);
   }
   // Repli : un tour d horizon, puis retour au cap de depart.
   let tours = 0;
@@ -43,10 +61,7 @@ async function chercherUnObjet(
   if (!(await trouve())) {
     for (let retour = 0; retour < tours; retour += 1) await pivoter('ArrowLeft');
     for (let pas = 0; pas < 6 && !(await trouve()); pas += 1) {
-      await page.keyboard.down('KeyZ');
-      await page.waitForTimeout(280);
-      await page.keyboard.up('KeyZ');
-      await page.waitForTimeout(130);
+      await maintenir('KeyZ', 260);
       for (let vue = 0; vue < 12 && !(await trouve()); vue += 1) await pivoter('ArrowRight');
     }
   }
@@ -105,26 +120,34 @@ test('un nouvel arrivant traverse toute la plateforme sans une erreur', async ({
   await expect(echange).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // 6. Aller aux bureaux et utiliser un poste : le vrai terminal du moteur.
+  // 6. Aller aux bureaux et utiliser un poste : depuis les postes Linux,
+  // l ecran ouvre le vrai mini Linux du compte de la personne, plus
+  // l ancien panneau de saisie simulee.
   await page.getByRole('button', { name: /S y rendre dans la zone Bureaux$/ }).click();
   await page.waitForTimeout(1800);
-  await chercherUnObjet(page, invite, /Utiliser/);
+  await chercherUnObjet(page, invite, /Utiliser|Ouvrir/);
+  await expect(invite).toContainText(/Utiliser|Ouvrir/);
   await page.keyboard.press('KeyE');
-  const outil = page.getByRole('dialog').first();
+  const outil = page.getByRole('dialog', { name: /Poste|Baie|Console/ });
   await expect(outil).toBeVisible();
-  await outil
-    .getByRole('button', { name: 'Demarrer le laboratoire libre' })
-    .click()
-    .catch(() => undefined);
-  await outil.getByLabel(/Saisie de commande/).fill('ip a');
-  await outil.getByRole('button', { name: /Executer la commande/ }).click();
-  await expect(outil.getByRole('log')).toContainText('10.20.');
-  await page.keyboard.press('Escape');
+  const terminal = outil.getByTestId('poste-linux-terminal');
+  await expect(terminal).toBeVisible();
+  await expect
+    .poll(async () => (await terminal.textContent()) ?? '', { timeout: 120_000 })
+    .toMatch(/@[A-Z0-9-]+:~\$/);
+  await terminal.click();
+  await page.keyboard.type('ip a\n', { delay: 20 });
+  await expect
+    .poll(async () => (await terminal.textContent()) ?? '', { timeout: 30_000 })
+    .toContain('eth0');
+  await outil.getByRole('button', { name: 'Retour au campus' }).click();
+  await expect(outil).toBeHidden();
 
   // 7. Aller en salle reseau et inspecter une baie.
   await page.getByRole('button', { name: /S y rendre dans la zone Salle reseau$/ }).click();
   await page.waitForTimeout(1800);
   await chercherUnObjet(page, invite, /Ouvrir/);
+  await expect(invite).toContainText(/Ouvrir/);
   await page.keyboard.press('KeyE');
   await expect(page.getByRole('dialog').first()).toBeVisible();
   await page.keyboard.press('Escape');

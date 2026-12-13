@@ -75,14 +75,21 @@ async function attendreCampus(page: Page): Promise<void> {
    * nombre cesse de bouger : analyser une image en cours de composition
    * donnerait un resultat different a chaque passage.
    */
-  let precedent = -1;
-  let stable = 0;
-  for (let essai = 0; essai < 40 && stable < 4; essai += 1) {
-    const compte = await page.locator('.campus3d__label').count();
-    stable = compte === precedent ? stable + 1 : 0;
-    precedent = compte;
-    await page.waitForTimeout(150);
-  }
+  // Stabilite des etiquettes en une seule lecture cote page, pas quarante
+  // allers-retours sur un fil principal deja sature par le rendu logiciel.
+  await page
+    .waitForFunction(
+      () => {
+        const w = window as unknown as { __etiquettes?: [number, number] };
+        const compte = document.querySelectorAll('.campus3d__label').length;
+        const [precedent, stable] = w.__etiquettes ?? [-1, 0];
+        w.__etiquettes = [compte, compte === precedent ? stable + 1 : 0];
+        return (w.__etiquettes[1] ?? 0) >= 3;
+      },
+      undefined,
+      { timeout: 15_000, polling: 200 },
+    )
+    .catch(() => undefined);
 }
 
 /**
@@ -100,23 +107,41 @@ async function chercherUnObjetManipulable(
    * droit devant suffisent. Le balayage ne sert plus qu au repli, pour les
    * personnes qui, elles, se deplacent.
    */
+  /*
+   * Une seule lecture par verification : en rendu logiciel, chaque aller-
+   * retour Playwright attend le fil principal sature par le campus, et
+   * deux lectures par pas faisaient expirer la recherche entiere.
+   */
   const trouve = async (): Promise<boolean> => {
-    if ((await invite.count()) === 0) return false;
-    return attendu.test((await invite.textContent()) ?? '');
+    void invite;
+    const texte = await page
+      .evaluate(
+        () => document.querySelector('.campus3d__invite')?.textContent ?? '',
+      )
+      .catch(() => '');
+    return attendu.test(texte);
+  };
+
+  /*
+   * Appuis calibres en temps reel : le deplacement du campus avance
+   * desormais en temps reel quelle que soit la cadence (sous-pas), et une
+   * touche relachee entre deux images est memorisee. Un appui fixe produit
+   * donc la meme distance en rendu logiciel d integration que sur un poste
+   * rapide, sans sonder l invite pendant l appui (ce qui bloquait le fil
+   * principal et faisait marcher le joueur trop loin).
+   */
+  const maintenir = async (touche: string, dureeMs: number): Promise<void> => {
+    // Un seul aller-retour pour l appui entier, meme raison que ci-dessus.
+    await page.keyboard.press(touche, { delay: dureeMs });
+    await page.waitForTimeout(120);
   };
 
   const pivoter = async (touche: 'ArrowRight' | 'ArrowLeft'): Promise<void> => {
-    await page.keyboard.down(touche);
-    await page.waitForTimeout(150);
-    await page.keyboard.up(touche);
-    await page.waitForTimeout(110);
+    await maintenir(touche, 150);
   };
 
   for (let pas = 0; pas < 8 && !(await trouve()); pas += 1) {
-    await page.keyboard.down('KeyZ');
-    await page.waitForTimeout(260);
-    await page.keyboard.up('KeyZ');
-    await page.waitForTimeout(130);
+    await maintenir('KeyZ', 260);
   }
   // Repli : un tour d horizon, puis retour au cap de depart.
   let tours = 0;
@@ -124,10 +149,7 @@ async function chercherUnObjetManipulable(
   if (!(await trouve())) {
     for (let retour = 0; retour < tours; retour += 1) await pivoter('ArrowLeft');
     for (let pas = 0; pas < 6 && !(await trouve()); pas += 1) {
-      await page.keyboard.down('KeyZ');
-      await page.waitForTimeout(280);
-      await page.keyboard.up('KeyZ');
-      await page.waitForTimeout(130);
+      await maintenir('KeyZ', 260);
       for (let vue = 0; vue < 12 && !(await trouve()); vue += 1) await pivoter('ArrowRight');
     }
   }

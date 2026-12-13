@@ -46,6 +46,19 @@ describe('deplacement au clavier', () => {
     expect(Math.abs(cap(controleur) - depart)).toBeGreaterThan(1);
   });
 
+  it('le deplacement reste en temps reel a tres basse cadence', () => {
+    // Rendu logiciel d integration : ~6 images/s. Plafonner le delta
+    // a 100 ms faisait avancer trop lentement (run CI n°67).
+    const rapide = new CampusCameraController([0, 1.6, 0], 0);
+    const lent = new CampusCameraController([0, 1.6, 0], 0);
+    avancer(rapide, { forward: 1 }, 120, 16.67);
+    avancer(lent, { forward: 1 }, 13, 160);
+    const distance = (c: CampusCameraController) =>
+      Math.abs(c.snapshot().position[2]);
+    expect(distance(lent)).toBeGreaterThan(distance(rapide) * 0.8);
+    expect(distance(lent)).toBeLessThan(distance(rapide) * 1.25);
+  });
+
   it('la rotation ne depend pas de la cadence d affichage', () => {
     const rapide = new CampusCameraController(CAMPUS_SPAWN, 0);
     const lent = new CampusCameraController(CAMPUS_SPAWN, 0);
