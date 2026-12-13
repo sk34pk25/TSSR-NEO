@@ -339,7 +339,9 @@ export class ThreeRenderer implements Renderer3D {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 200);
   private objects = new Map<string, THREE.Object3D>();
-  private materials = new Map<string, THREE.MeshStandardMaterial>();
+  private materials = new Map<string, THREE.MeshStandardMaterial | THREE.MeshLambertMaterial>();
+  /** Materiaux importes convertis en Lambert (profil performance). */
+  private materiauxLambert = new WeakMap<THREE.Material, THREE.MeshLambertMaterial>();
   private profile: QualityProfile;
   private frame: number | undefined;
   private raycaster = new THREE.Raycaster();
@@ -362,6 +364,7 @@ export class ThreeRenderer implements Renderer3D {
   >();
   private readonly horloge = new THREE.Clock();
   private cubeAdouciCache: THREE.BufferGeometry | undefined;
+  private cubeSimpleCache: THREE.BufferGeometry | undefined;
   private readonly textures = new Map<string, THREE.CanvasTexture>();
   private environnement: THREE.Texture | undefined;
   /** Facteur d echelle par modele, mesure une fois sur une pose de reference. */
@@ -416,7 +419,14 @@ export class ThreeRenderer implements Renderer3D {
     // recoivent enfin des reflets coherents, sans HDR a telecharger.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.environnement = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environment = this.environnement;
+    /*
+     * Pas d eclairage d environnement en profil performance : l IBL est
+     * evalue a chaque fragment et, en rendu logiciel, il divisait a lui
+     * seul la cadence par plus de deux (mesure 2026-12-13 : 0,8 -> 1,8
+     * image/s sans lui). Hemisphere et directionnelle portent la scene.
+     */
+    this.scene.environment =
+      this.profile.quality === 'performance' ? null : this.environnement;
     this.scene.environmentIntensity = 0.5;
     pmrem.dispose();
     this.resize();
@@ -441,10 +451,13 @@ export class ThreeRenderer implements Renderer3D {
 
   /** Rayon de chargement des silhouettes detaillees, en metres. */
   private rayonChargement(): number {
-    return 12 + 48 * this.profile.drawDistance;
+    return 8 + 28 * this.profile.drawDistance;
   }
 
-  private materialFor(spec: MaterialSpec, node?: Scene3DNode): THREE.MeshStandardMaterial {
+  private materialFor(
+    spec: MaterialSpec,
+    node?: Scene3DNode,
+  ): THREE.MeshStandardMaterial | THREE.MeshLambertMaterial {
     /*
      * Repetition de texture proportionnelle a la taille reelle pour les
      * grandes surfaces posees directement (sols, terrain). Pour les groupes
@@ -461,16 +474,29 @@ export class ThreeRenderer implements Renderer3D {
     const existing = this.materials.get(key);
     if (existing) return existing;
     const transparent = (spec.opacity ?? 1) < 1;
-    const material = new THREE.MeshStandardMaterial({
-      color: couleur(spec.color),
-      metalness: spec.metallic ?? 0.2,
-      roughness: spec.roughness ?? 0.7,
-      transparent,
-      opacity: spec.opacity ?? 1,
-      // Un vitrage qui ecrit dans le tampon de profondeur masque ce qui est
-      // derriere lui selon l ordre de dessin : les transparents n ecrivent pas.
-      depthWrite: !transparent,
-    });
+    /*
+     * En performance, Lambert remplace le materiau standard : pas de BRDF
+     * metallique ni d IBL a evaluer par fragment, ce qui comptait double
+     * en rendu logiciel. Couleur, emission et texture sont conservees.
+     */
+    const material =
+      this.profile.quality === 'performance'
+        ? new THREE.MeshLambertMaterial({
+            color: couleur(spec.color),
+            transparent,
+            opacity: spec.opacity ?? 1,
+            depthWrite: !transparent,
+          })
+        : new THREE.MeshStandardMaterial({
+            color: couleur(spec.color),
+            metalness: spec.metallic ?? 0.2,
+            roughness: spec.roughness ?? 0.7,
+            transparent,
+            opacity: spec.opacity ?? 1,
+            // Un vitrage qui ecrit dans le tampon de profondeur masque ce qui est
+            // derriere lui selon l ordre de dessin : les transparents n ecrivent pas.
+            depthWrite: !transparent,
+          });
     if (spec.emissive) {
       material.emissive = couleur(spec.emissive);
       material.emissiveIntensity = spec.emissiveIntensity ?? 1;
@@ -480,7 +506,7 @@ export class ThreeRenderer implements Renderer3D {
       material.emissive = couleur(spec.color);
       material.emissiveIntensity = spec.emissiveIntensity;
     }
-    material.envMapIntensity = 0.38;
+    if (material instanceof THREE.MeshStandardMaterial) material.envMapIntensity = 0.38;
     if (spec.texture && typeof document !== 'undefined') {
       const tailleTexture = Math.max(64, Math.round(256 * this.profile.textureScale));
       const cleTexture = `${spec.texture}:${repX}x${repZ}:${tailleTexture}`;
@@ -536,9 +562,19 @@ export class ThreeRenderer implements Renderer3D {
          * suffit donc a chanfreiner l ensemble du batiment.
          */
         if (w === 1 && h === 1 && d === 1 && node.instances) {
-          this.cubeAdouciCache ??= cubeAdouci(
-            this.profile.quality === 'performance' ? 0.015 : 0.025,
-          );
+          /*
+           * En profil performance, la boite simple remplace le cube
+           * chanfreine : 12 triangles contre 140, multiplies par les quelque
+           * 6 700 instances du campus, le chanfrein coutait pres d un million
+           * de triangles par image et ecrasait les machines sans pilote
+           * graphique (0,5 image/s mesuree en rendu logiciel, e2e en timeout).
+           * A la resolution de ce profil, le chanfrein est invisible.
+           */
+          if (this.profile.quality === 'performance') {
+            this.cubeSimpleCache ??= new THREE.BoxGeometry(1, 1, 1);
+            return this.cubeSimpleCache;
+          }
+          this.cubeAdouciCache ??= cubeAdouci(0.025);
           return this.cubeAdouciCache;
         }
         return new THREE.BoxGeometry(w, h, d);
@@ -618,7 +654,136 @@ export class ThreeRenderer implements Renderer3D {
       }
     }
 
+    /*
+     * Fusion des groupes instancies de meme geometrie et meme materiau.
+     *
+     * La scene du campus comptait 334 maillages instancies pour 76
+     * materiaux : les fixations de baies, livres et details etaient poses
+     * piece par piece, chacun son appel de rendu. En rendu logiciel, le
+     * cout par appel dominait tout le reste (354 appels, 85 000 triangles,
+     * 0,8 image/s mesuree). Fusionnes, les memes instances tiennent en
+     * une centaine d appels, sans rien tronquer ni deplacer.
+     *
+     * Exclus : les noeuds interactifs (clic et patches materiau par
+     * element), les modeles importes (remplacement de la primitive) et
+     * les couleurs d instance (temoins materiel, patches par instance).
+     * Chaque identifiant d origine reste enregistre sur l objet fusionne :
+     * les patches de visibilite (plafonds et plan) continuent de marcher,
+     * le groupe de fusion separant deja planMasque du reste.
+     */
+    const performance = this.profile.quality === 'performance';
+    const fusions = new Map<string, Scene3DNode[]>();
+    const seuls: Scene3DNode[] = [];
     for (const node of description.nodes) {
+      /*
+       * En performance, les boites simples statiques rejoignent aussi la
+       * fusion (leur taille passe dans la matrice) et la cle ignore
+       * couleur, rugosite et metal : la couleur voyage en couleur
+       * d instance, le materiau fusionne est neutre. A la resolution de
+       * ce profil, ces nuances sont invisibles ; les appels de rendu,
+       * eux, divisaient la cadence.
+       */
+      const boiteSimple =
+        performance &&
+        node.instances === undefined &&
+        node.kind === 'box' &&
+        node.static === true &&
+        node.size !== undefined;
+      const fusionnable =
+        (node.instances !== undefined || boiteSimple) &&
+        node.model === undefined &&
+        node.interactive === undefined &&
+        node.instanceColors === undefined;
+      if (!fusionnable) {
+        seuls.push(node);
+        continue;
+      }
+      const plan = node.planMasque || node.id.endsWith('-ceiling');
+      const cle = performance
+        ? [
+            node.kind,
+            plan ? 'plan' : 'sol',
+            node.visible === false ? 'masque' : 'visible',
+            node.instances ? JSON.stringify(node.size ?? null) : 'unitaire',
+            node.radius ?? '',
+            node.height ?? '',
+            node.material.texture ?? '',
+            node.material.opacity ?? 1,
+            JSON.stringify(node.material.emissive ?? null),
+            node.material.emissiveIntensity ?? '',
+          ].join('|')
+        : [
+            node.kind,
+            plan ? 'plan' : 'sol',
+            node.visible === false ? 'masque' : 'visible',
+            JSON.stringify(node.size ?? null),
+            node.radius ?? '',
+            node.height ?? '',
+            JSON.stringify(node.material),
+          ].join('|');
+      const groupe = fusions.get(cle) ?? [];
+      groupe.push(node);
+      fusions.set(cle, groupe);
+    }
+    let indexFusion = 0;
+    for (const groupe of fusions.values()) {
+      const premier = groupe[0];
+      if (!premier) continue;
+      if (groupe.length === 1 && premier.instances) {
+        seuls.push(premier);
+        continue;
+      }
+      const compte = (node: Scene3DNode): number =>
+        node.instances ? node.instances.length / 16 : 1;
+      const totalInstances = groupe.reduce((somme, node) => somme + compte(node), 0);
+      const matrices = new Float32Array(totalInstances * 16);
+      const couleurs = performance ? new Float32Array(totalInstances * 4) : undefined;
+      let offset = 0;
+      for (const node of groupe) {
+        if (node.instances) {
+          matrices.set(node.instances, offset * 16);
+        } else {
+          const matrice = new THREE.Matrix4().compose(
+            new THREE.Vector3(...node.position),
+            new THREE.Quaternion().setFromEuler(
+              new THREE.Euler(...(node.rotation ?? [0, 0, 0])),
+            ),
+            new THREE.Vector3(...(node.size ?? [1, 1, 1])),
+          );
+          matrice.toArray(matrices, offset * 16);
+        }
+        if (couleurs) {
+          const [r = 1, g = 1, b = 1] = node.material.color;
+          for (let i = 0; i < compte(node); i += 1) {
+            couleurs.set([r, g, b, 1], (offset + i) * 4);
+          }
+        }
+        offset += compte(node);
+      }
+      const fusionne: Scene3DNode = {
+        ...premier,
+        id: `fusion-${indexFusion}`,
+        size: premier.instances ? (premier.size ?? [1, 1, 1]) : [1, 1, 1],
+        instances: matrices,
+        ...(couleurs
+          ? {
+              instanceColors: couleurs,
+              material: {
+                ...premier.material,
+                color: [1, 1, 1] as Vec3,
+                roughness: 0.85,
+                metallic: 0.05,
+              },
+            }
+          : {}),
+      };
+      indexFusion += 1;
+      const object = this.createObject(fusionne);
+      if (!object) continue;
+      for (const node of groupe) this.objects.set(node.id, object);
+      this.scene.add(object);
+    }
+    for (const node of seuls) {
       const object = this.createObject(node);
       if (!object) continue;
       this.objects.set(node.id, object);
@@ -654,7 +819,7 @@ export class ThreeRenderer implements Renderer3D {
       }
       if (objet.userData.modeleImporte) return;
       const mesh = objet as THREE.Mesh;
-      if (mesh.geometry && mesh.geometry !== this.cubeAdouciCache) geometries.add(mesh.geometry);
+      if (mesh.geometry && mesh.geometry !== this.cubeAdouciCache && mesh.geometry !== this.cubeSimpleCache) geometries.add(mesh.geometry);
       if (mesh.userData.ownMaterial && mesh.material instanceof THREE.Material) {
         materiauxClones.add(mesh.material);
       }
@@ -665,7 +830,8 @@ export class ThreeRenderer implements Renderer3D {
     for (const materiau of this.materials.values()) materiau.dispose();
     this.materials.clear();
     this.scene.clear();
-    if (this.environnement) this.scene.environment = this.environnement;
+    this.scene.environment =
+      this.profile.quality === 'performance' ? null : (this.environnement ?? null);
   }
 
   /**
@@ -851,6 +1017,33 @@ export class ThreeRenderer implements Renderer3D {
     groupe.traverse((objet) => {
       objet.userData.modeleImporte = true;
       const mesh = objet as THREE.Mesh;
+      if (mesh.isMesh && this.profile.quality === 'performance') {
+        // Meme allegement que le procedural : les materiaux PBR importes
+        // (textures normales/rugosite comprises) deviennent Lambert,
+        // couleur et texture de base conservees.
+        const convertir = (materiau: THREE.Material): THREE.Material => {
+          if (!(materiau instanceof THREE.MeshStandardMaterial)) return materiau;
+          let lambert = this.materiauxLambert.get(materiau);
+          if (!lambert) {
+            lambert = new THREE.MeshLambertMaterial({
+              color: materiau.color,
+              map: materiau.map,
+              emissive: materiau.emissive,
+              emissiveMap: materiau.emissiveMap,
+              emissiveIntensity: materiau.emissiveIntensity,
+              transparent: materiau.transparent,
+              opacity: materiau.opacity,
+              alphaMap: materiau.alphaMap,
+              side: materiau.side,
+            });
+            this.materiauxLambert.set(materiau, lambert);
+          }
+          return lambert;
+        };
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map(convertir)
+          : convertir(mesh.material);
+      }
       if (mesh.isMesh) {
         mesh.castShadow = this.profile.shadows;
         mesh.receiveShadow = this.profile.shadows;
@@ -1009,14 +1202,18 @@ export class ThreeRenderer implements Renderer3D {
         if (object.instanceColor) object.instanceColor.needsUpdate = true;
       }
 
-      if (patch.material && mesh.material instanceof THREE.MeshStandardMaterial) {
+      if (
+        patch.material &&
+        (mesh.material instanceof THREE.MeshStandardMaterial ||
+          mesh.material instanceof THREE.MeshLambertMaterial)
+      ) {
         // Le materiau est clone a la premiere modification, pour ne pas
         // repeindre tous les objets qui le partagent.
         if (!mesh.userData.ownMaterial) {
           mesh.material = mesh.material.clone();
           mesh.userData.ownMaterial = true;
         }
-        const target = mesh.material as THREE.MeshStandardMaterial;
+        const target = mesh.material as THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
         if (patch.material.color) target.color.copy(couleur(patch.material.color));
         if (patch.material.emissive) target.emissive.copy(couleur(patch.material.emissive));
         if (patch.material.emissiveIntensity !== undefined) {
@@ -1037,13 +1234,18 @@ export class ThreeRenderer implements Renderer3D {
   /** Mise en evidence contextuelle : une emission legere, sans changer la geometrie. */
   private setHighlight(object: THREE.Object3D, id: string, on: boolean): void {
     const mesh = object as THREE.Mesh;
-    if (!(mesh.material instanceof THREE.MeshStandardMaterial)) return;
+    if (
+      !(mesh.material instanceof THREE.MeshStandardMaterial) &&
+      !(mesh.material instanceof THREE.MeshLambertMaterial)
+    ) {
+      return;
+    }
     if (on === this.highlighted.has(id)) return;
     if (!mesh.userData.ownMaterial) {
       mesh.material = mesh.material.clone();
       mesh.userData.ownMaterial = true;
     }
-    const material = mesh.material as THREE.MeshStandardMaterial;
+    const material = mesh.material as THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
     if (on) {
       mesh.userData.previousEmissive = material.emissive.clone();
       material.emissive.setRGB(0.12, 0.45, 0.6);
@@ -1124,7 +1326,13 @@ export class ThreeRenderer implements Renderer3D {
         mesh.receiveShadow = profile.shadows;
       }
     });
-    if (ancien.shadows !== profile.shadows && this.renderer) {
+    const environnementChange =
+      (ancien.quality === 'performance') !== (profile.quality === 'performance');
+    if (environnementChange) {
+      this.scene.environment =
+        profile.quality === 'performance' ? null : (this.environnement ?? null);
+    }
+    if ((ancien.shadows !== profile.shadows || environnementChange) && this.renderer) {
       // Basculer les ombres exige de recompiler les materiaux.
       this.scene.traverse((objet) => {
         const mesh = objet as THREE.Mesh;
@@ -1360,6 +1568,8 @@ export class ThreeRenderer implements Renderer3D {
     this.blobMateriau = undefined;
     this.cubeAdouciCache?.dispose();
     this.cubeAdouciCache = undefined;
+    this.cubeSimpleCache?.dispose();
+    this.cubeSimpleCache = undefined;
     for (const texture of this.textures.values()) texture.dispose();
     this.textures.clear();
     this.environnement?.dispose();

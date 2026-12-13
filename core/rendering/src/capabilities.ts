@@ -148,9 +148,9 @@ export function autoProfile(capabilities: RenderCapabilities): QualityProfile {
   if (/swiftshader|llvmpipe|software/i.test(capabilities.rendererName ?? '')) {
     return {
       ...QUALITY_PROFILES.performance,
-      pixelRatio: 0.5,
+      pixelRatio: 0.4,
       targetFps: 15,
-      maxModelesClones: 130,
+      maxModelesClones: 80,
       drawDistance: 0.35,
     };
   }

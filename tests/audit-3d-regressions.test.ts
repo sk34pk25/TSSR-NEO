@@ -139,6 +139,11 @@ describe('audit 3D 2026-12-13', () => {
       rendererName: 'SwiftShader',
     });
     expect(auto.automatique).toBe(true);
+    // Rendu logiciel : allegement franc, sinon le campus sature le fil
+    // principal et les e2e expirent (run CI n°62, 2026-12-13).
+    expect(auto.quality).toBe('performance');
+    expect(auto.pixelRatio).toBeLessThanOrEqual(0.4);
+    expect(auto.maxModelesClones).toBeLessThanOrEqual(80);
     const equilibre = { ...QUALITY_PROFILES.balanced, automatique: true };
     const degrade = degradeProfile(equilibre);
     expect(degrade?.automatique).toBe(true);
@@ -157,6 +162,18 @@ describe('audit 3D 2026-12-13', () => {
     const plan = camera.update(NEUTRAL_INPUT, 16);
     expect(plan.position[0]).toBeCloseTo(0.25, 1);
     expect(plan.position[1]).toBeGreaterThan(30);
+  });
+
+  it('camera : a basse cadence, le deplacement suit le temps reel', () => {
+    // A 10 images/s, un plafond de delta a 64 ms faisait avancer a 64 %
+    // de la vitesse reelle ; les recherches d objet des e2e n aboutissaient
+    // plus. Dix images de 100 ms doivent couvrir environ une seconde.
+    const camera = new CampusCameraController([0, 1.65, 0], 0);
+    for (let i = 0; i < 10; i += 1) {
+      camera.update({ ...NEUTRAL_INPUT, forward: 1 }, 100);
+    }
+    const [x, , z] = camera.getPosition();
+    expect(Math.hypot(x, z)).toBeGreaterThan(2.4);
   });
 
   it('highlight : la signaletique mise en avant emet vraiment', () => {

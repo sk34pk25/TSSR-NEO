@@ -23,9 +23,15 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  // Le campus monte un moteur graphique par travailleur : au-dela de deux,
-  // ils se disputent le meme rendu logiciel.
-  workers: 2,
+  /*
+   * Le campus monte un moteur graphique par travailleur, en rendu
+   * logiciel sur les machines d integration : deux campus en parallele
+   * se disputent le meme processeur, chacun tombe sous la cadence ou
+   * les deplacements au clavier aboutissent, et les parcours expirent
+   * (run CI n°62 : 6 timeouts, tous dans le campus). En integration,
+   * un seul travailleur : le travail total est le meme, sans contention.
+   */
+  workers: process.env.CI ? 1 : 2,
   reporter: process.env.CI
     ? [['list'], ['html', { open: 'never', outputFolder: 'reports/e2e-html' }]]
     : 'list',

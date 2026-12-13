@@ -143,7 +143,13 @@ export class CampusCameraController {
 
   /** Applique une image d entree et renvoie l etat de camera correspondant. */
   update(input: ControllerInput, deltaMs: number): CameraState {
-    const delta = Math.min(64, deltaMs) / 1000;
+    /*
+     * Plafond a 100 ms : a 64 ms, une machine a 8 images/s avancait a
+     * moitie de la vitesse reelle et les deplacements devenaient
+     * interminables. La collision est balayee axe par axe, un pas de
+     * 32 cm a pleine vitesse ne traverse aucun mur.
+     */
+    const delta = Math.min(100, deltaMs) / 1000;
     const libre = this.mode !== 'inspection' && this.mode !== 'tactical';
 
     if (libre) {
