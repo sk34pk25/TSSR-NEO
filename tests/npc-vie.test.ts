@@ -118,7 +118,7 @@ describe('approche du joueur', () => {
   it('une personne assise pivote sur sa chaise sans se lever', () => {
     const vie = new NpcRuntime();
     const camille = presence(vie, 'npc-camille');
-    // Joueur sur son cote : pivot limite, elle ne tourne pas le dos a l ecran.
+    // Joueur sur son cote : retournement complet, siege qui pivote avec elle.
     const joueur: Vec3 = [camille.position[0] + 2, 0, camille.position[2]];
 
     avancer(vie, 2, joueur);
@@ -128,13 +128,20 @@ describe('approche du joueur', () => {
     expect(pivotee.animation).toBe('sit');
     expect(pivotee.position).toEqual(camille.position);
     expect(pivotee.questionApproche).toBeDefined();
-    expect(ecart(pivotee.orientation, Math.PI)).toBeGreaterThan(0.4);
-    expect(ecart(pivotee.orientation, Math.PI)).toBeLessThan(0.8);
+    // Face au joueur (est), plus de pivot limite a 0,72 rad.
+    expect(ecart(pivotee.orientation, Math.PI / 2)).toBeLessThan(0.15);
+    expect(pivotee.siege).toBeDefined();
+    expect(ecart(pivotee.siege?.orientation ?? 0, 0.85 * (Math.PI / 2))).toBeLessThan(0.2);
+    // Recul de 6 cm derriere la position de repos.
+    expect(pivotee.siege?.position[2]).toBeCloseTo(-7.08, 1);
 
-    avancer(vie, 2, [camille.position[0] + 12, 0, camille.position[2]]);
+    avancer(vie, 4, [camille.position[0] + 12, 0, camille.position[2]]);
     const reprise = presence(vie, 'npc-camille');
     expect(reprise.tache).toBe('taper');
-    expect(ecart(reprise.orientation, Math.PI)).toBeLessThan(0.2);
+    // Retour face a l ecran, siege revenu exactement a sa place.
+    expect(ecart(reprise.orientation, 0)).toBeLessThan(0.2);
+    expect(reprise.siege?.position[2]).toBeCloseTo(-7.02, 2);
+    expect(ecart(reprise.siege?.orientation ?? 0, 0)).toBeLessThan(0.1);
   });
 
   it('un marcheur s arrete pour parler, puis repart sur son trajet', () => {

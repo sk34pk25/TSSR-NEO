@@ -326,11 +326,17 @@ class MachinePostes {
      * ARP, ICMP, DHCP et DNS reels, ou silence reel quand le poste est
      * isole dans le mauvais VLAN.
      */
+    this.canal = new BroadcastChannel('v86-inbrowser-0');
     this.pont = new PontCampus(
       () => this.etatReseauCourant ?? etat,
       (evenement) => this.surEvenement?.(evenement),
+      undefined,
+      // Reponses differees de l exterieur (DNS public, ping, web) :
+      // reinjectees dans la carte emulee comme les reponses immediates.
+      (trames) => {
+        for (const trame of trames) this.canal?.postMessage(trame);
+      },
     );
-    this.canal = new BroadcastChannel('v86-inbrowser-0');
     this.canal.addEventListener('message', (message: MessageEvent<unknown>) => {
       const donnees = message.data;
       const trame =

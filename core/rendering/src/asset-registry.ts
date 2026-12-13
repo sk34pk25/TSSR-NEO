@@ -161,13 +161,6 @@ export const ASSETS: readonly AssetSpec[] = [
   realiste('clavier', 'clavier.gltf', 0.017, polyPizza('Poly by Google', '3oFfQCSsUmQ'), 'props'),
   realiste('souris', 'souris.gltf', 0.038, polyPizza('Poly by Google', '6ikB7PIRVyd'), 'props'),
   realiste('portable', 'laptop-moderne.gltf', 0.2, polyPizza('Poly by Google', 'fEYeMIiRNHM'), 'props'),
-  realiste(
-    'double-ecran',
-    'double-ecran-bras.gltf',
-    0.917,
-    polyPizza('involuntary tsetse', 'c9fdvmLhrsT'),
-    'props',
-  ),
   realiste('lampe-bureau', 'lampe-bureau.gltf', 0.893, polyHaven('Yann Kervran, Kuutti Siitonen', 'desk_lamp_arm_01'), 'props'),
   realiste('tour-pc', 'tour-pc.gltf', 0.335, polyPizza('CreativeTrio', '7KNoiQlSxi', true), 'hardware'),
 
@@ -210,11 +203,9 @@ export const ASSETS: readonly AssetSpec[] = [
   realiste('arceau-velo', 'arceau-velo.gltf', 0.833, polyPizza('J-Toastie', 'DzsJ2LPVKZ'), 'environment'),
 
   // ------------------------- petits accessoires sans equivalent realiste
-  // Cartons, livres, corbeille, petites plantes, cafe, radio, enceinte,
-  // portemanteau, tabouret et table d appoint restent Kenney CC0 : aucun
+  // Cartons, livres, corbeille, petites plantes, cafe, radio, enceinte
+  // et portemanteau restent Kenney CC0 : aucun
   // equivalent libre credible n a ete trouve, et ce sont de petits objets.
-  mobilier('table-appoint', 'sideTable.glb', 0.55),
-  mobilier('tabouret', 'stoolBar.glb', 0.75),
   mobilier('portemanteau', 'coatRackStanding.glb', 1.75),
   mobilier('plante-petite-a', 'plantSmall1.glb', 0.34),
   mobilier('plante-petite-b', 'plantSmall2.glb', 0.3),

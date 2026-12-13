@@ -28,6 +28,10 @@ export interface ControllerInput {
   yaw: number;
   pitch: number;
   run: boolean;
+  /** Saut demande (Espace / bouton manette), seulement au sol. */
+  jump?: boolean;
+  /** Accroupi maintenu : hauteur d oeil reduite, deplacement ralenti. */
+  crouch?: boolean;
 }
 
 export const NEUTRAL_INPUT: ControllerInput = {
@@ -38,6 +42,8 @@ export const NEUTRAL_INPUT: ControllerInput = {
   yaw: 0,
   pitch: 0,
   run: false,
+  jump: false,
+  crouch: false,
 };
 
 const EYE_HEIGHT = 1.62;
@@ -80,6 +86,11 @@ export class CampusCameraController {
   private pitch = -0.05;
   /** Vitesse courante, lissee : c est elle qui donne du poids au deplacement. */
   private vitesse: { avant: number; cote: number } = { avant: 0, cote: 0 };
+  /** Hauteur au-dessus du sol (saut) et vitesse verticale. */
+  private hauteurSaut = 0;
+  private vitesseVerticale = 0;
+  /** Facteur d accroupissement lisse, 0 debout, 1 accroupi. */
+  private accroupissement = 0;
   // Le campus s ouvre a hauteur d homme : un plan ne fait pas un lieu.
   private mode: CameraMode = 'first-person';
   private colliders: readonly Collider[] = [];
@@ -183,7 +194,22 @@ export class CampusCameraController {
     }
 
     // Mise en vitesse progressive, puis freinage : le deplacement a du poids.
-    const plafond = input.run ? RUN_SPEED : WALK_SPEED;
+    // Saut et accroupi : gravite simple, oeil qui descend en douceur.
+    if (libre && input.jump && this.hauteurSaut <= 0) this.vitesseVerticale = 3.4;
+    if (this.vitesseVerticale !== 0 || this.hauteurSaut > 0) {
+      this.hauteurSaut += this.vitesseVerticale * delta;
+      this.vitesseVerticale -= 9.8 * delta;
+      if (this.hauteurSaut <= 0) {
+        this.hauteurSaut = 0;
+        this.vitesseVerticale = 0;
+      }
+    }
+    const cibleAccroupi = libre && input.crouch && this.hauteurSaut === 0 ? 1 : 0;
+    this.accroupissement +=
+      Math.sign(cibleAccroupi - this.accroupissement) *
+      Math.min(Math.abs(cibleAccroupi - this.accroupissement), delta * 6);
+    const plafond =
+      (input.run ? RUN_SPEED : WALK_SPEED) * (1 - this.accroupissement * 0.45);
     const vouluAvant = libre ? input.forward * plafond : 0;
     const vouluCote = libre ? input.strafe * plafond : 0;
     this.vitesse = {
@@ -201,6 +227,14 @@ export class CampusCameraController {
         this.position[2] + (this.vitesse.avant * cos - this.vitesse.cote * sin) * delta,
       ];
       this.position = resolveCollisions(this.position, wanted, this.colliders);
+    }
+
+    if (libre) {
+      this.position = [
+        this.position[0],
+        EYE_HEIGHT - this.accroupissement * 0.55 + this.hauteurSaut,
+        this.position[2],
+      ];
     }
 
     /*
@@ -232,7 +266,7 @@ export class CampusCameraController {
 
   private toCameraState(): CameraState {
     const [x, , z] = this.position;
-    const eye = EYE_HEIGHT;
+    const eye = EYE_HEIGHT - this.accroupissement * 0.55 + this.hauteurSaut;
 
     if (this.mode === 'inspection' && this.inspectTarget) {
       return {
@@ -314,6 +348,8 @@ export interface CommandesClavier {
   regarderHaut: string;
   regarderBas: string;
   courir: string;
+  sauter?: string;
+  accroupi?: string;
 }
 
 /** Disposition francaise par defaut : Z Q S D, et les fleches pour le regard. */
@@ -328,6 +364,8 @@ export const COMMANDES_PAR_DEFAUT: CommandesClavier = {
   regarderHaut: 'ArrowUp',
   regarderBas: 'ArrowDown',
   courir: 'ShiftLeft',
+  sauter: 'Space',
+  accroupi: 'KeyC',
 };
 
 export function inputFromKeys(
@@ -348,5 +386,7 @@ export function inputFromKeys(
     yaw: 0,
     pitch: 0,
     run: has(commandes.courir) || (commandes.courir.startsWith('Shift') && has('ShiftRight')),
+    jump: commandes.sauter !== undefined && has(commandes.sauter),
+    crouch: commandes.accroupi !== undefined && has(commandes.accroupi),
   };
 }

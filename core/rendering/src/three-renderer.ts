@@ -170,7 +170,7 @@ function normaliser(racine: THREE.Object3D, asset: AssetSpec): void {
  * Le chanfrein est volontairement petit : on cherche a casser un reflet, pas a
  * arrondir des meubles.
  */
-function cubeAdouci(chanfrein = 0.02, segments = 2): THREE.BufferGeometry {
+export function cubeAdouci(chanfrein = 0.02, segments = 2): THREE.BufferGeometry {
   const forme = new THREE.Shape();
   const demi = 0.5 - chanfrein;
   forme.moveTo(-demi, -0.5);
@@ -194,6 +194,13 @@ function cubeAdouci(chanfrein = 0.02, segments = 2): THREE.BufferGeometry {
   });
   // L extrusion part de zero en profondeur : on recentre sur l origine.
   geometrie.translate(0, 0, -(0.5 - chanfrein));
+  /*
+   * Le biseau deborde du contour de chanfrein de chaque cote en x/y :
+   * sans normalisation la boite reelle faisait 1,05 fois la taille
+   * demandee, les surfaces voisines se chevauchaient et scintillaient.
+   */
+  const debord = 0.5 / (0.5 + chanfrein);
+  geometrie.scale(debord, debord, 1);
   geometrie.computeVertexNormals();
   return geometrie;
 }
@@ -267,6 +274,7 @@ const MOTIF_METRES: Record<TextureProceduraleKind, number> = {
   metal: 0.7,
   pelouse: 2.6,
   bitume: 2.6,
+  moquette: 1.6,
 };
 
 /** Repetition d un motif sur une surface de dimensions reelles donnees. */
@@ -346,11 +354,11 @@ export function valeurMotif(
       let hauteur = 0.75 + fbm(uu, vv, 8, 5) * 0.25;
       if (kind === 'plafond') {
         // Perforations acoustiques regulieres, bouclees sur la tuile.
-        const px = (uu * 24) % 1 - 0.5;
-        const py = (vv * 24) % 1 - 0.5;
+        const px = (uu * 12) % 1 - 0.5;
+        const py = (vv * 12) % 1 - 0.5;
         const trou = borner(1 - Math.hypot(px, py) / 0.22);
-        luminance -= trou * 0.16;
-        hauteur -= trou * 0.5;
+        luminance -= trou * 0.08;
+        hauteur -= trou * 0.25;
       }
       luminance -= lignes * 0.3;
       hauteur -= lignes * 0.85;
@@ -369,13 +377,23 @@ export function valeurMotif(
         Math.sin(2 * Math.PI * (vv * (kind === 'parquet' ? 18 : 9) + deformation + lame * 0.61)) *
           0.5 +
         Math.sin(2 * Math.PI * (vv * 44 + deformation * 2.3)) * 0.22;
-      let luminance = 0.92 + veine * 0.055 + (fbm(uu, vv, 4, 17) - 0.5) * 0.06;
+      let luminance = 0.92 + veine * 0.085 + (fbm(uu, vv, 4, 17) - 0.5) * 0.06;
       if (kind === 'parquet') luminance += (lame % 2 === 0 ? 0.02 : -0.02);
       luminance -= Math.max(bout, separateur) * 0.34;
       const hauteur = borner(
         0.72 + veine * 0.12 - Math.max(bout, separateur) * 0.8,
       );
       return { luminance: borner(luminance, 0.5, 1), hauteur };
+    }
+    case 'moquette': {
+      // Fibres courtes sans joint : l ancien motif en dalles dessinait
+      // des coutures de 50 cm sur les sols et moirait de loin.
+      const fibre = bruitPeriodique(uu, vv, 72, 53) - 0.5;
+      const boucle = fbm(uu, vv, 6, 59) - 0.5;
+      return {
+        luminance: borner(0.94 + fibre * 0.1 + boucle * 0.08, 0.6, 1),
+        hauteur: borner(0.62 + fibre * 0.35 + boucle * 0.2),
+      };
     }
     case 'tissu': {
       // Tissage toile : fils alternes, frequence entiere donc tuilable.
@@ -439,6 +457,7 @@ const TEINTE_MOTIF: Record<TextureProceduraleKind, readonly [number, number, num
   metal: [0.99, 1, 1.02],
   pelouse: [0.95, 1.03, 0.94],
   bitume: [0.99, 1, 1.02],
+  moquette: [1, 1, 1.01],
 };
 
 /** Force du relief derive, selon le motif. */
@@ -452,6 +471,7 @@ const RELIEF_MOTIF: Record<TextureProceduraleKind, number> = {
   metal: 0.3,
   pelouse: 1.1,
   bitume: 1.0,
+  moquette: 0.8,
 };
 
 export interface TexturesProcedurales {
@@ -592,11 +612,11 @@ export function estDecalque(node: Scene3DNode): boolean {
       return triees[Math.floor(triees.length / 2)] ?? 0;
     };
     dims = [mediane(mins), mediane(maxs)];
-    return (dims[0] ?? 1) <= 0.03 && (dims[1] ?? 0) >= 0.3;
+    return (dims[0] ?? 1) <= 0.045 && (dims[1] ?? 0) >= 0.25;
   }
   if (!node.size) return false;
   dims = node.size.map((valeur) => Math.abs(valeur));
-  return Math.min(...dims) <= 0.03 && Math.max(...dims) >= 0.3;
+  return Math.min(...dims) <= 0.045 && Math.max(...dims) >= 0.25;
 }
 
 /**
@@ -914,6 +934,7 @@ export class ThreeRenderer implements Renderer3D {
   private modelesEnAttente: { node: Scene3DNode; primitive: THREE.Object3D }[] = [];
   private chargementsEnCours = 0;
   private dernierTriModeles = 0;
+  private dernierCullingLumieres = 0;
   /** Ombre de contact partagee : une geometrie et un materiau pour tous. */
   private blobGeometrie: THREE.CircleGeometry | undefined;
   private blobMateriau: THREE.MeshBasicMaterial | undefined;
@@ -954,7 +975,7 @@ export class ThreeRenderer implements Renderer3D {
      * explicite, les couleurs ecrasees faisaient un batiment evacue.
      */
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.appliquerOmbres();
     this.appliquerDistance();
@@ -1083,8 +1104,21 @@ export class ThreeRenderer implements Renderer3D {
         // Hors performance seulement, pour ne pas ajouter d echantillons
         // par fragment la ou chaque fragment compte.
         material.normalMap = cloneRepetee(base.normalMap, 'normale');
-        material.normalScale.set(0.55, 0.55);
-        material.roughnessMap = cloneRepetee(base.roughnessMap, 'rugosite');
+        // Relief dose par motif : le grain fin ne doit pas vibrer, les
+        // dalles gardent leur joint lisible.
+        const reliefParMotif: Record<string, number> = {
+          grain: 0.25, dalles: 0.5, plafond: 0.35, parquet: 0.45,
+          bois: 0.4, tissu: 0.35, moquette: 0.3, metal: 0.2,
+          pelouse: 0.5, bitume: 0.45,
+        };
+        const relief = reliefParMotif[spec.texture] ?? 0.4;
+        material.normalScale.set(relief, relief);
+        /*
+         * Pas de roughnessMap : elle multipliait la rugosite par un
+         * facteur toujours inferieur a 1, tout brillait plus que demande.
+         * Compensation directe sur la rugosite.
+         */
+        material.roughness = Math.min(1, (spec.roughness ?? 0.7) * 0.92);
       }
     }
     this.materials.set(key, material);
@@ -1205,10 +1239,10 @@ export class ThreeRenderer implements Renderer3D {
          * 0,02 m : a 0,03 les ombres decollaient des pieds de meubles.
          */
         const cam = directional.shadow.camera;
-        cam.left = -27;
-        cam.right = 27;
-        cam.top = 21;
-        cam.bottom = -21;
+        cam.left = -26;
+        cam.right = 26;
+        cam.top = 20;
+        cam.bottom = -20;
         cam.near = 1;
         cam.far = 90;
         directional.shadow.bias = -0.0002;
@@ -1551,7 +1585,8 @@ export class ThreeRenderer implements Renderer3D {
     matrices.forEach((matrice, rang) => blob.setMatrixAt(rang, matrice));
     blob.instanceMatrix.needsUpdate = true;
     blob.computeBoundingSphere();
-    blob.visible = !this.profile.shadows;
+    blob.visible = true;
+    blob.renderOrder = 3;
     blob.userData.blob = true;
     blob.userData.modeleImporte = true;
     groupe.add(blob);
@@ -1650,7 +1685,7 @@ export class ThreeRenderer implements Renderer3D {
     if (!modele || generation !== this.generation) return;
 
     const total = node.instances ? node.instances.length / 16 : 1;
-    const anime = ref.animation !== undefined;
+    const anime = ref.animation !== undefined || ref.pilotable === true;
     if (!anime) {
       const sousMaillages = collecterSousMaillages(modele);
       if (sousMaillages && this.habillerInstancie(node, primitive, modele, sousMaillages)) {
@@ -1805,7 +1840,8 @@ export class ThreeRenderer implements Renderer3D {
       const blob = new THREE.Mesh(blobPartage.geometrie, blobPartage.materiau);
       blob.rotation.x = -Math.PI / 2;
       blob.position.y = 0.02;
-      blob.visible = !this.profile.shadows;
+      blob.visible = true;
+      blob.renderOrder = 3;
       blob.userData.blob = true;
       blob.userData.modeleImporte = true;
       enfant.add(blob);
@@ -1891,6 +1927,7 @@ export class ThreeRenderer implements Renderer3D {
       mesh.name = node.id;
       mesh.userData.node = node;
       mesh.visible = node.visible !== false;
+      mesh.renderOrder = (node.material.opacity ?? 1) < 1 ? 10 : estDecalque(node) ? 2 : 0;
       // Le gros oeuvre instancie recoit les ombres ; il ne les projette pas,
       // sinon le soleil exterieur plongerait tout l interieur dans le noir.
       mesh.receiveShadow = this.profile.shadows;
@@ -1905,6 +1942,7 @@ export class ThreeRenderer implements Renderer3D {
     mesh.name = node.id;
     mesh.userData.node = node;
     mesh.visible = node.visible !== false;
+    mesh.renderOrder = (node.material.opacity ?? 1) < 1 ? 10 : estDecalque(node) ? 2 : 0;
     mesh.receiveShadow = this.profile.shadows;
     const transparent = (node.material.opacity ?? 1) < 1;
     const plafondOuSol = node.id.endsWith('-ceiling') || node.id.endsWith('-floor');
@@ -2058,7 +2096,13 @@ export class ThreeRenderer implements Renderer3D {
       if (objet.userData.ponctuelle) {
         objet.visible = profile.quality !== 'performance';
       }
-      if (objet.userData.blob) objet.visible = !profile.shadows;
+      if (objet.userData.blob) {
+        // Toujours visibles, alpha reduit avec les ombres reelles :
+        // elles ancrent les meubles au sol sans salir la scene.
+        objet.visible = true;
+        const materiau = (objet as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        if (materiau) materiau.opacity = profile.shadows ? 0.45 : 1;
+      }
       const lumiere = objet as THREE.DirectionalLight;
       if (lumiere.isDirectionalLight) {
         lumiere.castShadow = profile.shadows;
@@ -2148,6 +2192,22 @@ export class ThreeRenderer implements Renderer3D {
       for (const mixeur of this.mixeurs) mixeur.update(ecoule);
       this.appliquerGestes(now / 1000);
       // Modeles en attente : on re-teste la distance quand la camera bouge.
+      /*
+       * Culling des lumieres ponctuelles hors de portee : chacune coute
+       * un calcul par fragment. Re-evalue deux fois par seconde.
+       */
+      if (now - this.dernierCullingLumieres > 500) {
+        this.dernierCullingLumieres = now;
+        for (const objet of this.scene.children) {
+          if (objet.userData.ponctuelle) {
+            const lumiere = objet as THREE.PointLight;
+            const portee = lumiere.distance > 0 ? lumiere.distance : 12;
+            lumiere.visible =
+              this.profile.quality !== 'performance' &&
+              lumiere.position.distanceTo(this.camera.position) < portee + 7;
+          }
+        }
+      }
       if (this.modelesEnAttente.length > 0 && now - this.dernierTriModeles > 500) {
         this.dernierTriModeles = now;
         this.traiterModelesEnAttente();

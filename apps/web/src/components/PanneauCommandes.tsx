@@ -144,7 +144,9 @@ export function PanneauCommandes({ onFermer }: { onFermer: () => void }): JSX.El
 
       <p className="neo-dim" style={{ fontSize: 'var(--neo-fs-sm)' }}>
         La souris fait tourner la vue lorsqu’on maintient le bouton enfoncé. Échap ferme un outil
-        ouvert. Les flèches regardent autour, Maj fait marcher plus vite.
+        ouvert. Manette Xbox ou PlayStation : stick gauche pour se déplacer, stick droit pour la
+        caméra, Croix/A pour utiliser, Rond/B pour revenir, Triangle/Y pour le plan, Carré/X pour
+        cette aide, RT pour courir, LB pour sauter, LT pour s’accroupir.
       </p>
     </Drawer>
   );

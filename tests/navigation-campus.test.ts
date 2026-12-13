@@ -180,6 +180,17 @@ describe('vie du campus', () => {
         // Une personne assise occupe sa chaise, qui est un obstacle : seul
         // celui qui marche doit se tenir sur le sol praticable.
         if (presence.etat === 'sitting') continue;
+        // Approche finale de son siege : le dernier metre traverse le
+        // volume du bureau, comme quelqu un qui se glisse a sa place.
+        if (
+          presence.siege !== undefined &&
+          Math.hypot(
+            presence.position[0] - presence.siege.position[0],
+            presence.position[2] - presence.siege.position[2],
+          ) < 1.3
+        ) {
+          continue;
+        }
         expect(navigation.estMarchable(presence.position), `${presence.id} a l image ${image}`).toBe(
           true,
         );

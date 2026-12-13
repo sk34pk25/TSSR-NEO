@@ -27,6 +27,7 @@ export interface MaterialSpec {
     | 'grain'
     | 'dalles'
     | 'parquet'
+    | 'moquette'
     | 'bois'
     | 'tissu'
     | 'metal'
@@ -68,6 +69,8 @@ export interface ModelRef {
   echelle?: number;
   /** Nom d animation a jouer, pour les modeles animes. */
   animation?: string;
+  /** Modele deplacable a l execution (siege occupe, battant de porte). */
+  pilotable?: boolean;
   /**
    * Correction verticale a appliquer au modele.
    *

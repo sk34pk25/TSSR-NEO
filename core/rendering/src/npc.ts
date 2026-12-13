@@ -105,6 +105,11 @@ export interface NpcSpec {
   questionApproche: string;
   /** Vitesse de marche propre, en metres par seconde ; defaut du runtime sinon. */
   vitesseMarche?: number;
+  /**
+   * Siege de bureau occupe, pilotable : il pivote et recule avec la
+   * personne quand elle se retourne, se leve ou se rassoit.
+   */
+  siege?: { id: string; position: Vec3; orientation: number };
   /** Modele du registre d assets. */
   asset: string;
   /**
@@ -208,7 +213,13 @@ function construire(): readonly NpcSpec[] {
     role: 'utilisateur',
     zoneId: 'offices',
     position: auPoste('offices', -3.33, -0.12),
-    orientation: Math.PI,
+    // Face a son ecran (nord) : PI la tournait vers la camera, dos au poste.
+    orientation: 0,
+    siege: {
+      id: 'offices-poste-siege-camille',
+      position: [-10.33, 0.575, -7.02],
+      orientation: 0,
+    },
     activite: 'assis',
     tache: 'taper',
     questionApproche:
@@ -242,16 +253,21 @@ function construire(): readonly NpcSpec[] {
     role: 'utilisateur',
     zoneId: 'offices',
     position: auPoste('offices', 1.47, -0.12),
-    orientation: Math.PI,
+    orientation: 0,
+    siege: {
+      id: 'offices-poste-siege-thomas',
+      position: [-5.53, 0.575, -7.02],
+      orientation: 0,
+    },
     activite: 'assis',
     tache: 'taper',
     questionApproche: 'Salut ! Chez moi tout marche, c’est Camille qui a le souci, non ?',
     vitesseMarche: 1.02,
     asset: 'personne-c',
     itineraire: [
-      { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 40, activite: 'assis', tache: 'taper', orientation: Math.PI },
+      { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 40, activite: 'assis', tache: 'taper', orientation: 0 },
       { nom: 'espace detente', point: dans('personal-space', -1.8, 0.2), pause: 16, activite: 'debout', tache: 'pause' },
-      { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 30, activite: 'assis', tache: 'taper', orientation: Math.PI },
+      { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 30, activite: 'assis', tache: 'taper', orientation: 0 },
     ],
     dialogue: {
       ouverture:

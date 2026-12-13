@@ -19,7 +19,10 @@ export type ActionCampus =
   | 'regarderHaut'
   | 'regarderBas'
   | 'courir'
+  | 'sauter'
+  | 'accroupi'
   | 'interagir'
+  | 'carte'
   | 'commandes';
 
 export interface DescriptionAction {
@@ -35,12 +38,15 @@ export const ACTIONS: readonly DescriptionAction[] = [
   { action: 'gauche', libelle: 'Pas à gauche', famille: 'deplacement' },
   { action: 'droite', libelle: 'Pas à droite', famille: 'deplacement' },
   { action: 'courir', libelle: 'Marcher plus vite', famille: 'deplacement' },
+  { action: 'sauter', libelle: 'Sauter', famille: 'deplacement' },
+  { action: 'accroupi', libelle: 'S’accroupir', famille: 'deplacement' },
   { action: 'tournerGauche', libelle: 'Tourner à gauche', famille: 'regard' },
   { action: 'tournerDroite', libelle: 'Tourner à droite', famille: 'regard' },
   { action: 'regarderHaut', libelle: 'Regarder vers le haut', famille: 'regard' },
   { action: 'regarderBas', libelle: 'Regarder vers le bas', famille: 'regard' },
   { action: 'interagir', libelle: 'Utiliser ce qu’on a devant soi', famille: 'action' },
-  { action: 'commandes', libelle: 'Afficher les commandes', famille: 'action' },
+  { action: 'carte', libelle: 'Plan du site (carte)', famille: 'action' },
+  { action: 'commandes', libelle: 'Afficher les commandes (aide)', famille: 'action' },
 ];
 
 export type Bindings = Record<ActionCampus, string>;
@@ -68,8 +74,14 @@ export const PRESET_AZERTY: Bindings = {
   regarderHaut: 'ArrowUp',
   regarderBas: 'ArrowDown',
   courir: 'ShiftLeft',
+  sauter: 'Space',
+  accroupi: 'KeyC',
   interagir: 'KeyE',
-  commandes: 'F1',
+  // Touche gravee M : position Semicolon en AZERTY, ; en QWERTY.
+  carte: 'Semicolon',
+  // H comme aide, meme position dans les deux dispositions ; F1 ouvrait
+  // l aide du navigateur des que le focus quittait le campus.
+  commandes: 'KeyH',
 };
 
 export const PRESET_QWERTY: Bindings = { ...PRESET_AZERTY };
@@ -91,15 +103,61 @@ const LETTRES_AZERTY: Record<string, string> = {
   KeyQ: 'A',
   KeyZ: 'W',
   Semicolon: 'M',
+  Comma: '?',
+  Period: '.',
+  Slash: '/',
+  Quote: 'ù',
+  BracketLeft: '^',
+  BracketRight: '$',
+  Backslash: '*',
+  Minus: ')',
+  Equal: '=',
+  Digit1: '&',
+  Digit2: 'é',
+  Digit3: '"',
+  Digit4: "'",
+  Digit5: '(',
+  Digit6: '-',
+  Digit7: 'è',
+  Digit8: '_',
+  Digit9: 'ç',
+  Digit0: 'à',
+};
+
+const NOMS_QWERTY: Record<string, string> = {
+  Semicolon: ';',
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  Quote: "'",
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  Minus: '-',
+  Equal: '=',
 };
 
 export function nomDeTouche(code: string, disposition: Disposition = 'azerty'): string {
   if (disposition === 'azerty' && LETTRES_AZERTY[code] !== undefined) {
     return LETTRES_AZERTY[code] as string;
   }
+  if (disposition === 'qwerty' && NOMS_QWERTY[code] !== undefined) {
+    return NOMS_QWERTY[code] as string;
+  }
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);
-  if (code.startsWith('Numpad')) return `Pavé ${code.slice(6)}`;
+  if (code.startsWith('Numpad')) {
+    const suffixe = code.slice(6);
+    const nomsPave: Record<string, string> = {
+      Enter: 'Pavé Entrée',
+      Add: 'Pavé +',
+      Subtract: 'Pavé -',
+      Multiply: 'Pavé *',
+      Divide: 'Pavé /',
+      Decimal: 'Pavé .',
+    };
+    return nomsPave[suffixe] ?? `Pavé ${suffixe}`;
+  }
   const noms: Record<string, string> = {
     ArrowLeft: 'Flèche gauche',
     ArrowRight: 'Flèche droite',
@@ -138,7 +196,7 @@ export function conflit(
 }
 
 /** Touches valides : on refuse ce qui casserait le navigateur ou la page. */
-const INTERDITES = new Set(['Escape', 'F5', 'F11', 'F12', 'MetaLeft', 'MetaRight']);
+const INTERDITES = new Set(['Escape', 'F1', 'F5', 'F11', 'F12', 'MetaLeft', 'MetaRight', 'Tab']);
 
 export function toucheAcceptable(code: string): boolean {
   return code.length > 0 && !INTERDITES.has(code);
@@ -160,5 +218,7 @@ export function bindingsDe(preferences: Preferences): Bindings {
     base.avancer = 'KeyW';
     base.gauche = 'KeyA';
   }
+  // Migration F1 (aide du navigateur) vers H, sans ecraser un remappage.
+  if (base.commandes === 'F1') base.commandes = 'KeyH';
   return base;
 }

@@ -13,7 +13,7 @@ import {
   type Piece,
   type Placement,
 } from './kit.ts';
-import { MATERIALS, teinte } from './materials.ts';
+import { MATERIALS, teinte, temoin } from './materials.ts';
 import { Navigation, type ZoneMarchable } from './navigation.ts';
 import { buildNpcNodes } from './npc.ts';
 import {
@@ -564,31 +564,30 @@ function enveloppe(zone: CampusZone): Piece {
   );
 
   /*
-   * Porte vitree a deux battants, ouverts vers l interieur : on voit qu on
-   * peut passer, et on ne traverse plus une vitre fermee. Chaque battant
-   * garde le point d interaction (cliquer ouvre l ecran de la zone).
+   * Porte vitree coulissante automatique a deux vantaux : fermee au repos,
+   * elle s ouvre a l approche du joueur et des personnages (logique dans
+   * portes.ts, animation dans Campus3D). Les pieces mobiles sont
+   * static:false et preservees de la compaction pour pouvoir glisser.
+   * Chaque vantail garde le point d interaction (cliquer ouvre la zone).
    */
   const versCouloirPorte = zone.doorSide === 'south' ? 1 : -1;
   for (const [cote, signe] of [
     ['g', -1],
     ['d', 1],
   ] as const) {
-    const largeurBattant = DOOR_WIDTH / 2 - 0.06;
-    const angle = signe * versCouloirPorte * 0.62;
-    const pivotX = cx + signe * (DOOR_WIDTH / 2 - 0.04);
+    const largeurBattant = DOOR_WIDTH / 2 - 0.04;
     const centreBattant: Vec3 = [
-      pivotX - signe * Math.cos(angle) * (largeurBattant / 2),
+      cx + signe * (largeurBattant / 2),
       DOOR_HEIGHT / 2,
-      zPorte - versCouloirPorte * Math.abs(Math.sin(angle)) * (largeurBattant / 2),
+      zPorte,
     ];
     nodes.push({
       id: `${zone.id}-door-${cote}`,
       kind: 'box',
       position: centreBattant,
-      rotation: [0, angle, 0],
       size: [largeurBattant, DOOR_HEIGHT - 0.04, 0.035],
       material: MATERIALS.vitrageInterieur,
-      static: true,
+      static: false,
       interactive: {
         kind: 'door',
         targetId: zone.id,
@@ -596,19 +595,19 @@ function enveloppe(zone: CampusZone): Piece {
         description: zone.purpose,
       },
     });
-    // Montants et traverse du battant, poignee levier a hauteur de main.
-    const local = (dx: number, y: number, dz: number): Vec3 => [
-      centreBattant[0] + dx * Math.cos(angle) + dz * Math.sin(angle),
-      y,
-      centreBattant[2] - dx * Math.sin(angle) + dz * Math.cos(angle),
-    ];
+    const mobile = (node: Scene3DNode): Scene3DNode => ({ ...node, static: false });
     nodes.push(
-      boite(`${zone.id}-battant-${cote}-montant`, local(-signe * (largeurBattant / 2 - 0.03), DOOR_HEIGHT / 2, 0), [0.06, DOOR_HEIGHT - 0.04, 0.055], MATERIALS.menuiserie, [0, angle, 0]),
-      boite(`${zone.id}-battant-${cote}-traverse`, local(0, 0.95, 0), [largeurBattant, 0.07, 0.055], MATERIALS.menuiserie, [0, angle, 0]),
-      boite(`${zone.id}-poignee-${cote}`, local(-signe * (largeurBattant / 2 - 0.14), 1.05, versCouloirPorte * 0.045), [0.16, 0.035, 0.035], MATERIALS.metalBrosse, [0, angle, 0]),
-      boite(`${zone.id}-poignee-rosace-${cote}`, local(-signe * (largeurBattant / 2 - 0.05), 1.05, versCouloirPorte * 0.03), [0.05, 0.16, 0.03], MATERIALS.metalBrosse, [0, angle, 0]),
+      mobile(boite(`${zone.id}-battant-${cote}-montant`, [cx + signe * 0.03, DOOR_HEIGHT / 2, zPorte], [0.06, DOOR_HEIGHT - 0.04, 0.055], MATERIALS.menuiserie)),
+      mobile(boite(`${zone.id}-battant-${cote}-traverse`, [centreBattant[0], 0.95, zPorte], [largeurBattant, 0.07, 0.055], MATERIALS.menuiserie)),
+      mobile(boite(`${zone.id}-poignee-${cote}`, [cx + signe * 0.14, 1.05, zPorte + versCouloirPorte * 0.045], [0.035, 0.42, 0.035], MATERIALS.metalBrosse)),
     );
   }
+  // Rail de coulissement et capteur de presence au-dessus de l embrasure.
+  nodes.push(
+    boite(`${zone.id}-porte-rail`, [cx, DOOR_HEIGHT + 0.09, zPorte], [DOOR_WIDTH + 1.1, 0.09, 0.14], MATERIALS.menuiserie),
+    boite(`${zone.id}-porte-capteur`, [cx, DOOR_HEIGHT + 0.02, zPorte + versCouloirPorte * 0.1], [0.34, 0.06, 0.06], MATERIALS.plastiqueSombre),
+    boite(`${zone.id}-porte-temoin`, [cx, DOOR_HEIGHT + 0.02, zPorte + versCouloirPorte * 0.135], [0.05, 0.02, 0.012], temoin([0.3, 0.9, 0.45], 1.6)),
+  );
   for (const [cote, signe] of [
     ['g', -1],
     ['d', 1],
@@ -625,7 +624,7 @@ function enveloppe(zone: CampusZone): Piece {
   nodes.push(
     boite(
       `${zone.id}-traverse-porte`,
-      [cx, DOOR_HEIGHT + 0.04, zPorte],
+      [cx, DOOR_HEIGHT + 0.035, zPorte],
       [DOOR_WIDTH, 0.08, 0.11],
       MATERIALS.menuiserie,
     ),
@@ -722,9 +721,9 @@ function enveloppe(zone: CampusZone): Piece {
   // teal) juraient entre eux depuis le couloir.
   const accentMat: MaterialSpec = {
     color: [
-      Math.min(1, zone.accent[0] * 0.34 + 0.42),
-      Math.min(1, zone.accent[1] * 0.34 + 0.4),
-      Math.min(1, zone.accent[2] * 0.34 + 0.38),
+      Math.min(1, zone.accent[0] * 0.26 + 0.48),
+      Math.min(1, zone.accent[1] * 0.26 + 0.46),
+      Math.min(1, zone.accent[2] * 0.26 + 0.44),
     ],
     roughness: 0.82,
     texture: 'grain',
@@ -750,7 +749,7 @@ function enveloppe(zone: CampusZone): Piece {
   }
   // Tasseaux verticaux sur le trumeau central de la facade, entre les baies.
   const zFacadeInterieur = zFond + versCouloir * (THICKNESS / 2 + 0.025);
-  for (let i = 0; i < 9; i += 1) {
+  for (let i = 0; i < (zone.id === 'command-center' ? 0 : 9); i += 1) {
     nodes.push(
       boite(
         `${zone.id}-tasseau-${i}`,
@@ -823,13 +822,30 @@ function postesModelises(
   prefixe: string,
   postes: readonly Placement[],
   rng: () => number,
-  options: { doubleEcran?: boolean } = {},
+  options: {
+    doubleEcran?: boolean;
+    /** Postes occupes par un personnage : aucun jitter, siege pilotable. */
+    occupes?: readonly { index: number; id: string }[];
+  } = {},
 ): Piece {
   if (postes.length === 0) return vide();
+  const occupes = new Map((options.occupes ?? []).map((occupe) => [occupe.index, occupe.id]));
   // Un bureau reste droit ; ce sont les sieges et les objets poses qui bougent.
   // Bureau metal realiste : 2,0 x 0,95 m, plateau a 0,79 m.
-  const bureaux = varier(postes, rng, { decalage: 0.03, rotation: 0.02 });
-  const sieges = bureaux.map((poste) => decaler(poste, [-0.02, 0, 0.72]));
+  // Les postes occupes restent a leur position exacte : le siege pilotable
+  // et le personnage assis doivent coincider au centimetre.
+  const bureaux = varier(postes, rng, { decalage: 0.03, rotation: 0.02 }).map(
+    (poste, index) => (occupes.has(index) ? (postes[index] as Placement) : poste),
+  );
+  /*
+   * Siege face au bureau : le modele regarde +Z, le bureau est en -Z local
+   * du siege, donc yaw + PI. Sans ce demi-tour les quatorze sieges de poste
+   * tournaient le dos a leur ecran (retour Patrik 2026-12-13).
+   */
+  const sieges = bureaux.map((poste) => {
+    const siege = decaler(poste, [-0.02, 0, 0.72]);
+    return { ...siege, yaw: (siege.yaw ?? 0) + Math.PI };
+  });
   const ecrans = bureaux.map((poste) => decaler(poste, [-0.05, 0.79, -0.24]));
   const claviers = bureaux.map((poste) => decaler(poste, [-0.05, 0.795, 0.1]));
   const souris = bureaux.map((poste) => decaler(poste, [0.3, 0.8, 0.1]));
@@ -839,36 +855,52 @@ function postesModelises(
 
   /*
    * Contenu d ecran credible : fond sombre, barre de titre, lignes de texte
-   * et un graphique, plutot qu un rectangle bleu uni. Panneau acoustique bas
-   * derriere l ecran, tasse et cahier sur le plateau.
+   * et un graphique, plutot qu un rectangle bleu uni. Le contenu est recale
+   * sur la dalle : il flottait 46 mm devant elle et decrochait en angle.
+   * En double ecran, deux ecrans simples angles remplacent l ancien modele
+   * double qui regardait -Z, donc dos a l utilisateur.
    */
+  const centresEcran: readonly { x: number; angle: number; z: number }[] = options.doubleEcran
+    ? [
+        { x: -0.32, angle: 0.28, z: -0.245 },
+        { x: 0.32, angle: -0.28, z: -0.245 },
+      ]
+    : [{ x: -0.05, angle: 0, z: -0.225 }];
   const detailsPostes: Scene3DNode[] = [];
-  if (!options.doubleEcran) {
-    bureaux.forEach((poste, index) => {
-      const yaw = poste.yaw ?? 0;
-      const pose = (offset: Vec3): Vec3 => decaler({ position: poste.position, yaw }, offset).position;
+  bureaux.forEach((poste, index) => {
+    const yaw = poste.yaw ?? 0;
+    centresEcran.forEach((centre, ecranIndex) => {
+      const dansEcran = (dx: number, y: number, dz: number): Vec3 => {
+        const c = Math.cos(centre.angle);
+        const sn = Math.sin(centre.angle);
+        return decaler(
+          { position: poste.position, yaw },
+          [centre.x + dx * c + dz * sn, y, centre.z - dx * sn + dz * c],
+        ).position;
+      };
+      const suffixe = options.doubleEcran ? `${index}-${ecranIndex}` : `${index}`;
       detailsPostes.push(
-        boite(`${prefixe}-ecran-contenu-${index}`, pose([-0.05, 1.02, -0.185]), [0.47, 0.27, 0.012], {
+        boite(`${prefixe}-ecran-contenu-${suffixe}`, dansEcran(0, 1.02, 0), [0.47, 0.27, 0.012], {
           color: [0.08, 0.13, 0.2],
           emissive: [0.16, 0.28, 0.42],
           emissiveIntensity: 1.1,
           roughness: 0.3,
-        }, [0, yaw, 0]),
-        boite(`${prefixe}-ecran-titre-${index}`, pose([-0.05, 1.135, -0.175]), [0.47, 0.04, 0.012], {
+        }, [0, yaw + centre.angle, 0]),
+        boite(`${prefixe}-ecran-titre-${suffixe}`, dansEcran(0, 1.135, 0.01), [0.47, 0.04, 0.012], {
           color: [0.2, 0.45, 0.65],
           emissive: [0.25, 0.55, 0.8],
           emissiveIntensity: 1.2,
           roughness: 0.3,
-        }, [0, yaw, 0]),
+        }, [0, yaw + centre.angle, 0]),
       );
       for (let ligne = 0; ligne < 4; ligne += 1) {
         detailsPostes.push(
           boite(
-            `${prefixe}-ecran-ligne-${index}-${ligne}`,
-            pose([-0.16 + (ligne % 2) * 0.03, 1.06 - ligne * 0.05, -0.175]),
+            `${prefixe}-ecran-ligne-${suffixe}-${ligne}`,
+            dansEcran(-0.11 + (ligne % 2) * 0.03, 1.06 - ligne * 0.05, 0.01),
             [0.24 - (ligne % 3) * 0.05, 0.018, 0.012],
             { color: [0.75, 0.85, 0.95], emissive: [0.6, 0.75, 0.9], emissiveIntensity: 0.9, roughness: 0.4 },
-            [0, yaw, 0],
+            [0, yaw + centre.angle, 0],
           ),
         );
       }
@@ -876,18 +908,18 @@ function postesModelises(
         const hauteurBarre = 0.05 + ((index + barre * 2) % 4) * 0.035;
         detailsPostes.push(
           boite(
-            `${prefixe}-ecran-graph-${index}-${barre}`,
-            pose([0.06 + barre * 0.055, 0.9 + hauteurBarre / 2, -0.175]),
+            `${prefixe}-ecran-graph-${suffixe}-${barre}`,
+            dansEcran(0.11 + barre * 0.055, 0.9 + hauteurBarre / 2, 0.01),
             [0.035, hauteurBarre, 0.012],
             barre === 3
               ? { color: [0.95, 0.6, 0.25], emissive: [0.9, 0.5, 0.2], emissiveIntensity: 1.1, roughness: 0.4 }
               : { color: [0.35, 0.8, 0.55], emissive: [0.3, 0.75, 0.5], emissiveIntensity: 1.0, roughness: 0.4 },
-            [0, yaw, 0],
+            [0, yaw + centre.angle, 0],
           ),
         );
       }
     });
-  }
+  });
   bureaux.forEach((poste, index) => {
     const yaw = poste.yaw ?? 0;
     const pose = (offset: Vec3): Vec3 => decaler({ position: poste.position, yaw }, offset).position;
@@ -906,6 +938,37 @@ function postesModelises(
     );
   });
 
+  const siegesLibres = sieges.filter((_, index) => !occupes.has(index));
+  const piecesSieges: Piece[] = [
+    objet(
+      `${prefixe}-siege`,
+      'siege-bureau',
+      varier(siegesLibres, rng, { decalage: 0.04, rotation: 0.14 }),
+      { kind: 'box', size: [0.62, 1.15, 0.61] },
+      MATERIALS.tissuSiege,
+      { sansCollider: true },
+    ),
+    ...[...occupes.entries()].map(([index, id]) =>
+      objet(
+        `${prefixe}-siege-${id}`,
+        'siege-bureau',
+        [sieges[index] as Placement],
+        { kind: 'box', size: [0.62, 1.15, 0.61] },
+        MATERIALS.tissuSiege,
+        { sansCollider: true, pilotable: true },
+      ),
+    ),
+  ];
+
+  const ecransPoses: Placement[] = options.doubleEcran
+    ? bureaux.flatMap((poste) =>
+        centresEcran.map((centre) => {
+          const placement = decaler(poste, [centre.x, 0.79, -0.26]);
+          return { ...placement, yaw: (placement.yaw ?? 0) + centre.angle };
+        }),
+      )
+    : ecrans;
+
   return fusionner(
     { nodes: detailsPostes, colliders: [] },
     objet(
@@ -915,29 +978,14 @@ function postesModelises(
       { kind: 'box', size: [2.0, 0.788, 0.95] },
       MATERIALS.metalPeintSombre,
     ),
+    ...piecesSieges,
     objet(
-      `${prefixe}-siege`,
-      'siege-bureau',
-      varier(sieges, rng, { decalage: 0.04, rotation: 0.14 }),
-      { kind: 'box', size: [0.62, 1.15, 0.61] },
-      MATERIALS.tissuSiege,
-      { sansCollider: true },
+      `${prefixe}-ecran`,
+      'ecran',
+      ecransPoses,
+      { kind: 'box', size: [0.55, 0.416, 0.17] },
+      MATERIALS.ecranAllume,
     ),
-    options.doubleEcran
-      ? objet(
-          `${prefixe}-double-ecran`,
-          'double-ecran',
-          bureaux.map((poste) => decaler(poste, [0, 0.79, -0.18])),
-          { kind: 'box', size: [1.25, 0.917, 0.5] },
-          MATERIALS.plastiqueSombre,
-        )
-      : objet(
-          `${prefixe}-ecran`,
-          'ecran',
-          ecrans,
-          { kind: 'box', size: [0.55, 0.416, 0.17] },
-          MATERIALS.ecranAllume,
-        ),
     objet(
       `${prefixe}-clavier`,
       'clavier',
@@ -1089,7 +1137,7 @@ function amenagement(zone: CampusZone): Piece {
         objet(
           `${zone.id}-canape`,
           'canape',
-          varier([{ position: [droite - 0.78, 0, cz + versCouloir * 0.6], yaw: Math.PI / 2 }], rng, {
+          varier([{ position: [droite - 0.78, 0, cz + versCouloir * 0.6], yaw: -Math.PI / 2 }], rng, {
             decalage: 0.08,
             rotation: 0.05,
           }),
@@ -1162,7 +1210,12 @@ function amenagement(zone: CampusZone): Piece {
         }
       }
       return fusionner(
-        postesModelises(`${zone.id}-poste`, postes, rng),
+        postesModelises(`${zone.id}-poste`, postes, rng, {
+          occupes: [
+            { index: 3, id: 'camille' },
+            { index: 4, id: 'thomas' },
+          ],
+        }),
         objet(
           `${zone.id}-classeur`,
           'classeur',
@@ -1184,7 +1237,7 @@ function amenagement(zone: CampusZone): Piece {
         accessoires(zone.id, rng, [
           [gauche + 0.9, 0, cz - versCouloir * 1.4],
           [droite - 1.6, 0, cz + versCouloir * 3.1],
-          [gauche + 3, 0, cz + versCouloir * 3.2],
+          [gauche + 0.7, 0, cz + versCouloir * 3.4],
         ]),
       );
     }
@@ -1420,7 +1473,7 @@ function amenagement(zone: CampusZone): Piece {
         objet(
           `${zone.id}-cadre`,
           'cadre-affiche',
-          [{ position: [droite - 0.16, 1.35, cz - versCouloir * 0.6], yaw: -Math.PI / 2 }],
+          [{ position: [droite - 0.07, 1.35, cz - versCouloir * 0.6], yaw: -Math.PI / 2 }],
           { kind: 'box', size: [0.59, 0.841, 0.03] },
           MATERIALS.boisFonce,
           { sansCollider: true },
@@ -1531,14 +1584,16 @@ function amenagement(zone: CampusZone): Piece {
           MATERIALS.plastiqueSombre,
         ),
         objet(
-          `${zone.id}-tabouret`,
-          'tabouret',
-          varier([{ position: [cx + 1.9, 0, cz + versCouloir * 1.75] }], rng, {
-            decalage: 0.07,
-            rotation: 0.4,
-          }),
-          { kind: 'cylinder', radius: 0.2, height: 0.75 },
-          MATERIALS.metalBrosse,
+          `${zone.id}-chaise-etabli`,
+          'chaise',
+          varier(
+            [{ position: [cx + 1.9, 0, cz + versCouloir * 1.75], yaw: versCouloir > 0 ? Math.PI : 0 }],
+            rng,
+            { decalage: 0.05, rotation: 0.12 },
+          ),
+          { kind: 'box', size: [0.57, 1.006, 0.68] },
+          MATERIALS.tissuSiege,
+          { sansCollider: true },
         ),
         objet(
           `${zone.id}-portable`,
@@ -1744,18 +1799,19 @@ function amenagement(zone: CampusZone): Piece {
           porteOuverte: true,
         }),
         objet(
-          `${zone.id}-tabouret`,
-          'tabouret',
+          `${zone.id}-chaise-etabli`,
+          'chaise',
           varier(
             [
-              { position: [cx - 2.6, 0, cz + versCouloir * 1.3] },
-              { position: [cx + 2.6, 0, cz + versCouloir * 2.5] },
+              { position: [cx - 2.6, 0, cz + versCouloir * 1.3], yaw: versCouloir > 0 ? Math.PI : 0 },
+              { position: [cx + 2.6, 0, cz + versCouloir * 2.5], yaw: versCouloir > 0 ? Math.PI : 0 },
             ],
             rng,
-            { decalage: 0.07, rotation: 0.4 },
+            { decalage: 0.05, rotation: 0.12 },
           ),
-          { kind: 'cylinder', radius: 0.2, height: 0.75 },
-          MATERIALS.metalBrosse,
+          { kind: 'box', size: [0.57, 1.006, 0.68] },
+          MATERIALS.tissuSiege,
+          { sansCollider: true },
         ),
         plantes([[droite - 1, 0, cz + versCouloir * 2.6]]),
         objet(
@@ -2051,19 +2107,22 @@ function detailsZone(zone: CampusZone): Piece {
     // comme un passage pieton (audit 2026-12-13, G7).
     nodes.push(boite(`${zone.id}-tapis-bord-${id}`, [x, 0.008, z], [w + 0.12, 0.016, d + 0.12], teinte(mat, 0.72)));
     nodes.push(boite(`${zone.id}-tapis-${id}`, [x, 0.014, z], [w, 0.028, d], mat));
-    nodes.push(boite(`${zone.id}-tapis-lisere-${id}`, [x, 0.02, z], [w - 0.5, 0.012, d - 0.5], teinte(mat, 1.12)));
+    nodes.push(boite(`${zone.id}-tapis-lisere-${id}`, [x, 0.032, z], [w - 0.5, 0.012, d - 0.5], teinte(mat, 1.12)));
   };
   const affiche = (id: string, x: number, y: number, z: number, w: number, h: number, mat: MaterialSpec, surMurX = false) => {
     const sens = surMurX ? (x < cx ? 1 : -1) : versCouloir;
-    const decalage = 0.045;
+    const decalage = 0.035;
     // Cadre derriere, surface devant : avant, la surface plus epaisse que le
     // cadre depassait des deux cotes.
     nodes.push(boite(`${zone.id}-affiche-cadre-${id}`, [x, y, z], surMurX ? [0.035, h + 0.08, w + 0.08] : [w + 0.08, h + 0.08, 0.035], MATERIALS.menuiserie));
+    // Fond blanc, texte en couleur : l affiche coloree pleine page
+    // saturait la piece et le texte blanc dessus vibrait.
+    const encre = mat === MATERIALS.stratifieBlanc ? MATERIALS.afficheBleue : mat;
     nodes.push(boite(
       `${zone.id}-affiche-${id}`,
       surMurX ? [x + sens * 0.012, y, z] : [x, y, z + sens * 0.012],
       surMurX ? [0.03, h, w] : [w, h, 0.03],
-      mat,
+      MATERIALS.stratifieBlanc,
     ));
     // Contenu imprime : titre, lignes de texte et pastille graphique.
     const face = (dx: number, dy: number, largeur: number, hauteur: number, materiau: MaterialSpec, nom: string) => {
@@ -2078,18 +2137,18 @@ function detailsZone(zone: CampusZone): Piece {
         ),
       );
     };
-    face(-w * 0.08, h * 0.34, w * 0.68, h * 0.13, MATERIALS.stratifieBlanc, 'titre');
+    face(-w * 0.08, h * 0.34, w * 0.68, h * 0.13, encre, 'titre');
     for (let ligne = 0; ligne < 4; ligne += 1) {
       face(
         -w * 0.12 + (ligne % 2) * w * 0.05,
         h * 0.14 - ligne * h * 0.13,
         w * (0.6 - (ligne % 3) * 0.12),
         h * 0.045,
-        MATERIALS.stratifieBlanc,
+        encre,
         `texte-${ligne}`,
       );
     }
-    face(w * 0.3, -h * 0.32, w * 0.22, h * 0.2, MATERIALS.marquageJaune, 'pastille');
+    face(w * 0.3, -h * 0.32, w * 0.22, h * 0.2, encre, 'pastille');
   };
   const piecesDetails: Piece[] = [];
   const extincteur = (x: number, z: number) => {
@@ -2105,13 +2164,13 @@ function detailsZone(zone: CampusZone): Piece {
     nodes.push(
       boite(
         `${zone.id}-affiche-securite`,
-        [x, 1.45, cz + versCouloir * (profondeur / 2 - 0.14)],
+        [x, 1.45, cz + versCouloir * (profondeur / 2 - 0.125)],
         [0.52, 0.72, 0.04],
         MATERIALS.afficheRouge,
       ),
       boite(
         `${zone.id}-affiche-securite-texte`,
-        [x, 1.32, cz + versCouloir * (profondeur / 2 - 0.17)],
+        [x, 1.32, cz + versCouloir * (profondeur / 2 - 0.155)],
         [0.36, 0.24, 0.02],
         MATERIALS.stratifieBlanc,
       ),
@@ -2173,9 +2232,9 @@ function detailsZone(zone: CampusZone): Piece {
     case 'reception': {
       tapis('attente', droite - 2.0, cz + versCouloir * 0.6, 3.6, 2.6, MATERIALS.tapisTerracotta);
       tapis('entree', cx, cz + versCouloir * 3.1, 2.6, 1.8, MATERIALS.tapisBleu);
-      affiche('logo', cx, 1.95, fond + versCouloir * 0.1, 1.7, 0.85, MATERIALS.afficheBleue);
-      horloge(cx + largeur / 2 - 0.65, fond + versCouloir * 0.16, versCouloir);
-      affiche('infos', gauche + 0.14, 1.8, cz - versCouloir * 2.2, 1.5, 1.05, MATERIALS.afficheOrange, true);
+      affiche('logo', cx, 1.95, fond + versCouloir * 0.045, 1.7, 0.85, MATERIALS.afficheBleue);
+      horloge(cx + largeur / 2 - 0.65, fond + versCouloir * 0.135, versCouloir);
+      affiche('infos', gauche + 0.0454, 1.8, cz - versCouloir * 2.2, 1.5, 1.05, MATERIALS.afficheOrange, true);
       extincteur(droite - 0.45, cz + versCouloir * (profondeur / 2 - 0.45));
       nodes.push(
         ...suspension(`${zone.id}-suspension-a`, cx - 2.2, fond + versCouloir * 0.35, 2.3),
@@ -2200,9 +2259,9 @@ function detailsZone(zone: CampusZone): Piece {
         // l invite de dialogue apparaissait a travers (audit visuel).
         colliders.push(bloc(`${zone.id}-col-cloison-${i}`, [x, 0.575, cz - versCouloir * 0.95], [0.1, 1.15, 4.2]));
       }
-      affiche('planning', gauche + 0.14, 1.9, cz - versCouloir * 1.8, 1.6, 1.0, MATERIALS.stratifieBlanc, true);
-      affiche('affiche', cx, 1.85, fond + versCouloir * 0.1, 1.05, 1.35, MATERIALS.afficheVerte);
-      horloge(cx + largeur / 2 - 0.65, fond + versCouloir * 0.16, versCouloir);
+      affiche('planning', gauche + 0.0454, 1.9, cz - versCouloir * 1.8, 1.6, 1.0, MATERIALS.stratifieBlanc, true);
+      affiche('affiche', cx, 1.85, fond + versCouloir * 0.045, 1.05, 1.35, MATERIALS.afficheVerte);
+      horloge(cx + largeur / 2 - 0.65, fond + versCouloir * 0.135, versCouloir);
       // Copieur realiste au sol, pres de la porte, papier sur le capot.
       piecesDetails.push(
         objet(
@@ -2219,20 +2278,20 @@ function detailsZone(zone: CampusZone): Piece {
     }
     case 'command-center': {
       tapis('supervision', cx, cz + versCouloir * 0.9, 7.4, 4.4, MATERIALS.tapisBleu);
-      affiche('astreinte', gauche + 0.14, 1.85, cz + versCouloir * 2.4, 1.5, 1.05, MATERIALS.afficheOrange, true);
-      horloge(cx + largeur / 2 - 0.65, fond + versCouloir * 0.16, versCouloir);
+      affiche('astreinte', gauche + 0.0454, 1.85, cz + versCouloir * 2.4, 1.5, 1.05, MATERIALS.afficheOrange, true);
+      horloge(cx + largeur / 2 - 0.65, fond + versCouloir * 0.135, versCouloir);
       cheminCables(2.78, fond + versCouloir * 1.7, largeur - 1.6);
       nodes.push(
         ...suspension(`${zone.id}-suspension-a`, cx - 2.6, cz + versCouloir * 1.6, 2.25),
         ...suspension(`${zone.id}-suspension-b`, cx + 2.6, cz + versCouloir * 1.6, 2.25),
-        boite(`${zone.id}-mur-video-fond`, [cx, 1.95, fond - versCouloir * 0.05], [largeur - 1.2, 1.5, 0.04], MATERIALS.plastiqueSombre),
+        boite(`${zone.id}-mur-video-fond`, [cx, 1.95, fond - versCouloir * 0.03], [largeur - 1.2, 1.5, 0.04], MATERIALS.plastiqueSombre),
       );
       return fusionner({ nodes, colliders }, ...piecesDetails);
     }
     case 'knowledge': {
       tapis('lecture', cx - 0.6, cz, 4.6, 3.8, MATERIALS.tapisVert);
-      affiche('lecture-affiche', cx, 1.9, fond + versCouloir * 0.1, 1.5, 1.0, MATERIALS.afficheVerte);
-      horloge(cx + largeur / 2 - 0.65, fond + versCouloir * 0.16, versCouloir);
+      affiche('lecture-affiche', cx, 1.9, fond + versCouloir * 0.045, 1.5, 1.0, MATERIALS.afficheVerte);
+      horloge(cx + largeur / 2 - 0.65, fond + versCouloir * 0.135, versCouloir);
       // Lampadaire de lecture.
       nodes.push({ id: `${zone.id}-lampadaire-base`, kind: 'cylinder', position: [cx - 3.1, 0.02, cz + versCouloir * 2.4], radius: 0.16, height: 0.04, material: MATERIALS.metalPeintSombre, static: true });
       nodes.push({ id: `${zone.id}-lampadaire-pied`, kind: 'cylinder', position: [cx - 3.1, 0.8, cz + versCouloir * 2.4], radius: 0.035, height: 1.6, material: MATERIALS.metalBrosse, static: true });
@@ -2243,7 +2302,7 @@ function detailsZone(zone: CampusZone): Piece {
     }
     case 'personal-space': {
       tapis('detente', cx, fond + versCouloir * 2.4, 3.8, 3.2, MATERIALS.tapisTerracotta);
-      affiche('detente-affiche', gauche + 0.14, 1.85, cz - versCouloir * 1.6, 1.1, 1.35, MATERIALS.afficheOrange, true);
+      affiche('detente-affiche', gauche + 0.0454, 1.85, cz - versCouloir * 1.6, 1.1, 1.35, MATERIALS.afficheOrange, true);
       // Supports credibles : credenza cafe/radio contre le mur gauche,
       // meuble TV sous l ecran mural, table d appoint sous l enceinte.
       // Avant, cafe, radio et enceinte flottaient dans l air.
@@ -2265,7 +2324,7 @@ function detailsZone(zone: CampusZone): Piece {
     case 'network-room': {
       cheminCables(2.72, fond + versCouloir * 1.7, largeur - 1.8);
       rayuresSol(cz + versCouloir * 0.4, 5.4);
-      affiche('schema', cx, 1.9, fond + versCouloir * 0.1, 1.35, 1.05, MATERIALS.afficheBleue);
+      affiche('schema', cx, 1.9, fond + versCouloir * 0.045, 1.35, 1.05, MATERIALS.afficheBleue);
       // Rouleaux de cable au sol (l armoire realiste est dans l amenagement).
       for (const [i, mat] of [MATERIALS.afficheBleue, MATERIALS.marquageJaune].entries()) {
         nodes.push({ id: `${zone.id}-rouleau-${i}`, kind: 'cylinder', position: [gauche + 0.75 + i * 0.55, 0.26, cz + versCouloir * 3.3], radius: 0.26, height: 0.42, material: mat, rotation: [Math.PI / 2, 0, 0], static: true });
@@ -2282,20 +2341,20 @@ function detailsZone(zone: CampusZone): Piece {
         nodes.push(boite(`${zone.id}-clim-${i}`, [x, 2.25, fond + versCouloir * 0.18], [1.9, 0.62, 0.42], MATERIALS.plastiqueClair));
         for (let g = 0; g < 5; g += 1) nodes.push(boite(`${zone.id}-clim-grille-${i}-${g}`, [x, 2.05 + g * 0.1, fond + versCouloir * 0.41], [1.7, 0.045, 0.03], MATERIALS.menuiserie));
       }
-      affiche('consignes', gauche + 0.14, 1.8, cz + versCouloir * 2.6, 1.4, 1.0, MATERIALS.afficheRouge, true);
+      affiche('consignes', gauche + 0.0454, 1.8, cz + versCouloir * 2.6, 1.4, 1.0, MATERIALS.afficheRouge, true);
       extincteur(droite - 0.45, cz + versCouloir * (profondeur / 2 - 0.45));
       return fusionner({ nodes, colliders }, ...piecesDetails);
     }
     case 'training-lab': {
       tapis('formation', cx - 0.6, cz + versCouloir * 0.6, 5.6, 4.6, MATERIALS.tapisVert);
-      affiche('objectifs', cx, 1.9, fond + versCouloir * 0.1, 1.35, 1.0, MATERIALS.afficheVerte);
-      horloge(cx + largeur / 2 - 0.65, fond + versCouloir * 0.16, versCouloir);
+      affiche('objectifs', cx, 1.9, fond + versCouloir * 0.045, 1.35, 1.0, MATERIALS.afficheVerte);
+      horloge(cx + largeur / 2 - 0.65, fond + versCouloir * 0.135, versCouloir);
       cheminCables(2.74, fond + versCouloir * 1.7, 4.6);
       return fusionner({ nodes, colliders }, ...piecesDetails);
     }
     case 'lab-builder': {
       rayuresSol(cz + versCouloir * 2.9, 5.6);
-      affiche('atelier', cx, 1.9, fond + versCouloir * 0.1, 1.35, 1.0, MATERIALS.afficheOrange);
+      affiche('atelier', cx, 1.9, fond + versCouloir * 0.045, 1.35, 1.0, MATERIALS.afficheOrange);
       nodes.push(boite(`${zone.id}-panneau-outils`, [droite - 0.15, 1.6, cz], [0.06, 1.3, 2.6], MATERIALS.boisFonce));
       for (let i = 0; i < 6; i += 1) nodes.push(boite(`${zone.id}-outil-${i}`, [droite - 0.21, 1.25 + (i % 2) * 0.55, cz - 1 + Math.floor(i / 2) * 0.95], [0.05, 0.42, 0.12], i % 2 ? MATERIALS.rougeSecurite : MATERIALS.metalBrosse));
       extincteur(gauche + 0.45, cz + versCouloir * (profondeur / 2 - 0.45));
@@ -2395,8 +2454,10 @@ function batiment(minX: number, maxX: number): Piece {
       nodes.push(
         boite(
           `batiment-gaine-${cote}-${index}`,
-          [cx, ROOM_HEIGHT / 2, (zCouloir + zFacade) / 2],
-          [largeurVide, ROOM_HEIGHT, profondeur],
+          // Reculee de 2 cm : sa face etait confondue avec celle des
+          // trumeaux voisins et scintillait dans le couloir.
+          [cx, ROOM_HEIGHT / 2, (zCouloir + zFacade) / 2 - versCouloir * 0.01],
+          [largeurVide, ROOM_HEIGHT, profondeur - 0.02],
           MATERIALS.murClair,
         ),
         // Porte de gaine technique sur la face couloir, quand la largeur le permet.
@@ -2518,7 +2579,7 @@ function couloir(minX: number, maxX: number): Piece {
     objet(
       'corridor-cadre-a',
       'cadre-affiche',
-      [{ position: [-12.25, 1.35, -CORRIDOR_HALF + 0.16], yaw: 0 }],
+      [{ position: [-12.25, 1.35, -CORRIDOR_HALF + 0.07], yaw: 0 }],
       { kind: 'box', size: [0.59, 0.841, 0.03] },
       MATERIALS.boisFonce,
       { sansCollider: true },
@@ -2526,7 +2587,7 @@ function couloir(minX: number, maxX: number): Piece {
     objet(
       'corridor-cadre-b',
       'cadre-affiche',
-      [{ position: [10.25, 1.35, CORRIDOR_HALF - 0.16], yaw: Math.PI }],
+      [{ position: [10.25, 1.35, CORRIDOR_HALF - 0.07], yaw: Math.PI }],
       { kind: 'box', size: [0.59, 0.841, 0.03] },
       MATERIALS.boisFonce,
       { sansCollider: true },
@@ -2534,7 +2595,7 @@ function couloir(minX: number, maxX: number): Piece {
     objet(
       'corridor-horloge',
       'horloge',
-      [{ position: [0.25, 2.45, -CORRIDOR_HALF + 0.16], yaw: 0 }],
+      [{ position: [0.25, 2.45, -CORRIDOR_HALF + 0.07], yaw: 0 }],
       { kind: 'box', size: [0.32, 0.32, 0.05] },
       MATERIALS.stratifieBlanc,
       { sansCollider: true },
@@ -2950,6 +3011,29 @@ export interface CampusOptions {
   avecPersonnages?: boolean;
 }
 
+/** Retire les doublons geometriques exacts (mur partage x=-2,5 entre
+ * Bureaux et Commandement) : deux surfaces confondues scintillent. */
+export function dedoublonner(nodes: readonly Scene3DNode[]): Scene3DNode[] {
+  const vus = new Set<string>();
+  return nodes.filter((node) => {
+    if (node.interactive !== undefined || node.model !== undefined || node.instances !== undefined) {
+      return true;
+    }
+    const cle = [
+      node.kind,
+      node.position.join(','),
+      (node.size ?? []).join(','),
+      (node.rotation ?? []).join(','),
+      node.radius ?? '',
+      node.height ?? '',
+      JSON.stringify(node.material),
+    ].join('|');
+    if (vus.has(cle)) return false;
+    vus.add(cle);
+    return true;
+  });
+}
+
 export function buildCampusScene(options: CampusOptions = {}): Scene3D {
   const nodes: Scene3DNode[] = [];
   const colliders: Collider[] = [];
@@ -3030,10 +3114,12 @@ export function buildCampusScene(options: CampusOptions = {}): Scene3D {
    * Les plafonds sont escamotes par la vue d ensemble : ils doivent rester
    * designables un par un, donc ils echappent au regroupement.
    */
-  const compacts = compacter(nodes, {
+  const compacts = compacter(dedoublonner(nodes), {
     preserver: (node) =>
       (node.id.endsWith('-ceiling') && !node.id.includes('acrotere')) ||
-      node.model !== undefined,
+      node.model !== undefined ||
+      node.id.includes('-battant-') ||
+      node.id.includes('-poignee-'),
   });
 
   return {
@@ -3055,12 +3141,12 @@ export function buildCampusScene(options: CampusOptions = {}): Scene3D {
         // Rebond du sol vers les plafonds : sans lui, tout ce qui regarde vers
         // le bas reste noir, y compris un plafond peint en blanc.
         groundColor: [0.85, 0.82, 0.76],
-        intensity: 2.15,
+        intensity: 1.55,
       },
       {
         kind: 'directional',
         color: [1, 0.94, 0.82],
-        intensity: 1.35,
+        intensity: 1.6,
         position: [-26, 22, -18],
       },
       {

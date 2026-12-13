@@ -186,7 +186,9 @@ describe('cout de rendu', () => {
     // charges par distance) et contenus d ecrans/affiches. Le plafond reste
     // un garde-fou contre une explosion de noeuds, pas une mesure de fluidite :
     // celle-ci se mesure en appels de rendu sur les captures.
-    expect(scene.nodes.length).toBeLessThan(450);
+    // Portes coulissantes mobiles (8 pieces par porte, non compactables)
+    // et decalques separes des pleins : le garde-fou suit, sans explosion.
+    expect(scene.nodes.length).toBeLessThan(520);
   });
 
   it('preserve ce qui doit rester designable', () => {
@@ -493,8 +495,8 @@ describe('materiel actif credible', () => {
     const fixations = scene4.nodes.filter((node) => node.id.endsWith('-fixations'));
     expect(fixations.length).toBeGreaterThanOrEqual(10);
     for (const node of fixations) {
-      // Trois trous par unite et par montant : le repere visuel d une baie.
-      expect((node.instances?.length ?? 0) / 16, node.id).toBeGreaterThan(200);
+      // Un trou par unite et par montant (84) : trois par unite moiraient de loin.
+      expect((node.instances?.length ?? 0) / 16, node.id).toBe(84);
     }
   });
 

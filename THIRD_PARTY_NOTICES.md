@@ -99,11 +99,9 @@ attribution obligatoire, modifications indiquees ci-dessus :
 - "Office Printer" by Bruno Oliveira [CC-BY] via Poly Pizza
 - "Flat Screen TV" by Alex Safayan [CC-BY] via Poly Pizza
 - "Server Rack" et "Cable 2" by Jeremy Eyring [CC-BY] via Poly Pizza
-- "Dual Monitors" by involuntary tsetse [CC-BY] via Poly Pizza
 
 Petits accessoires sans equivalent libre credible (cartons, livres, machine
-a cafe, radio, enceinte, corbeille, portemanteau, tabouret, table d appoint,
-petites plantes) : Kenney Furniture Kit, CC0, conserve.
+a cafe, radio, enceinte, corbeille, portemanteau, petites plantes) : Kenney Furniture Kit, CC0, conserve.
 
 Les baies reseau et datacenter pedagogiques restent construites dans le code
 (ports et temoins comptables) ; la baie realiste ne sert qu en complement.

@@ -9,6 +9,11 @@
  * - ICMP echo : reponse des cibles joignables (ping).
  * - DHCP : Offer puis ACK, seulement si le DHCP est disponible.
  * - DNS : reponses A de la zone neo.lan, seulement si le DNS est disponible.
+ * - Exterieur (hybride navigateur, sans compte, voir relais.ts) : noms
+ *   publics resolus en reel (DoH), ping exterieur avec adresse et delai
+ *   reels, web reel en HTTP/80 quand le site autorise CORS. Jamais
+ *   consulte quand le poste est en panne : Camille reste sans exterieur
+ *   tant que son VLAN n est pas repare, puis l obtient comme les autres.
  *
  * Si le lien est coupe ou la cible injoignable, silence total : c est ce
  * qui rend la panne de Camille reelle dans le mini Linux (pas de bail,
@@ -18,6 +23,7 @@
  * pour la passerelle, c est la MAC fixe documentee dans registry.ts.
  */
 import { POSTES, macPasserelle, posteById, type EtatReseauPoste } from './registry.ts';
+import { AccesExterieur, exterieurAutorise } from './relais.ts';
 
 export type EvenementPont =
   | { type: 'dhcp-bail'; ip: string }
@@ -27,10 +33,13 @@ export type EvenementPont =
 const ETHERTYPE_IPV4 = 0x0800;
 const ETHERTYPE_ARP = 0x0806;
 const PROTO_ICMP = 1;
+const PROTO_TCP = 6;
 const PROTO_UDP = 17;
 const PORT_DHCP_SERVEUR = 67;
 const PORT_DHCP_CLIENT = 68;
 const PORT_DNS = 53;
+const PORT_HTTP = 80;
+const PORT_HTTPS = 443;
 const DUREE_BAIL_SECONDES = 86400;
 const DOMAINE = 'neo.lan';
 
@@ -151,6 +160,31 @@ function masqueDepuisPrefixe(prefixe: number): string {
   return octets.join('.');
 }
 
+function ecrire32Seq(octets: Uint8Array, debut: number, valeur: number): void {
+  ecrire32(octets, debut, valeur >>> 0);
+}
+function lire32(octets: Uint8Array, debut: number): number {
+  return (
+    ((octets[debut] ?? 0) * 0x1000000 +
+      ((octets[debut + 1] ?? 0) << 16) +
+      ((octets[debut + 2] ?? 0) << 8) +
+      (octets[debut + 3] ?? 0)) >>>
+    0
+  );
+}
+/** Adresse publique routable : jamais le LAN, jamais une adresse speciale. */
+export function estIpPublique(ip: string): boolean {
+  const o = ip.split('.').map(Number);
+  if (o.length !== 4 || o.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  const [a, b] = o as [number, number, number, number];
+  if (a === 10 || a === 127 || a === 0 || a >= 224) return false;
+  if (a === 172 && b >= 16 && b <= 31) return false;
+  if (a === 192 && b === 168) return false;
+  if (a === 169 && b === 254) return false;
+  if (a === 100 && b >= 64 && b <= 127) return false;
+  return true;
+}
+
 interface PaquetRecu {
   macSource: number[];
   ipSource: string;
@@ -160,13 +194,53 @@ interface PaquetRecu {
   charge: Uint8Array;
 }
 
+interface ConnexionTcp {
+  macClient: number[];
+  ipClient: string;
+  portClient: number;
+  ipServeur: string;
+  portServeur: number;
+  /** Prochain numero de sequence attendu du client. */
+  seqClient: number;
+  /** Prochain numero de sequence a emettre. */
+  seqServeur: number;
+  requete: Uint8Array;
+  reponseEnvoyee: boolean;
+}
+
 export class PontCampus {
   private readonly getEtat: () => EtatReseauPoste;
   private readonly onEvenement: ((evenement: EvenementPont) => void) | undefined;
+  private readonly acces: AccesExterieur;
+  private readonly injecter: ((trames: Uint8Array[]) => void) | undefined;
+  /** Bail attribue par le pont (Camille reparee : son adresse vient du pool). */
+  private bailAttribue: string | undefined;
+  /** Noms publics resolus recemment : le ping suivant vise l adresse, la
+   * sonde reelle a besoin du nom (certificat). */
+  private readonly nomsParIp = new Map<string, string>();
+  private readonly connexionsTcp = new Map<string, ConnexionTcp>();
+  private compteurTcp = 0;
 
-  constructor(getEtat: () => EtatReseauPoste, onEvenement?: (evenement: EvenementPont) => void) {
+  constructor(
+    getEtat: () => EtatReseauPoste,
+    onEvenement?: (evenement: EvenementPont) => void,
+    acces: AccesExterieur = new AccesExterieur(),
+    injecter?: (trames: Uint8Array[]) => void,
+  ) {
     this.getEtat = getEtat;
     this.onEvenement = onEvenement;
+    this.acces = acces;
+    this.injecter = injecter;
+  }
+
+  /** L exterieur n est consulte que si le poste a un reseau sain et une
+   * adresse (connue ou bail du pont), et si les reponses differees ont
+   * un canal d injection. En panne, silence total comme avant. */
+  private exterieurPossible(etat: EtatReseauPoste): boolean {
+    return (
+      this.injecter !== undefined &&
+      exterieurAutorise({ ...etat, ip: etat.ip ?? this.bailAttribue })
+    );
   }
 
   /**
@@ -242,6 +316,7 @@ export class PontCampus {
     };
     if (recu.protocole === PROTO_ICMP) return this.traiterIcmp(recu, etat);
     if (recu.protocole === PROTO_UDP) return this.traiterUdp(recu, etat);
+    if (recu.protocole === PROTO_TCP) return this.traiterTcp(recu, etat);
     return [];
   }
 
@@ -250,7 +325,46 @@ export class PontCampus {
     if (icmp.length < 8) return [];
     if (icmp[0] !== 8 || icmp[1] !== 0) return []; // seulement echo request
     const macReponse = this.macCible(recu.ipDest, etat);
-    if (macReponse === undefined) return [];
+    if (macReponse === undefined) {
+      /*
+       * Cible publique : sonde reelle en differe (adresse et delai vrais,
+       * pas d ICMP navigateur). La reponse echo est injectee des que la
+       * sonde revient : le temps affiche par ping est le temps reel ecoule,
+       * sans delai artificiel ajoute. Injoignable ou poste en panne :
+       * silence, comme derriere un pare-feu.
+       */
+      if (estIpPublique(recu.ipDest) && this.exterieurPossible(etat)) {
+        const copie = new Uint8Array(icmp);
+        const nom = this.nomsParIp.get(recu.ipDest);
+        void this.acces.sonder(recu.ipDest, nom).then((sonde) => {
+          if (sonde === undefined || !sonde.joignable) return;
+          const etatActuel = this.getEtat();
+          if (!this.exterieurPossible(etatActuel)) return;
+          const reponseEcho = new Uint8Array(copie.length);
+          reponseEcho.set(copie);
+          reponseEcho[0] = 0;
+          ecrire16(reponseEcho, 2, 0);
+          ecrire16(reponseEcho, 2, sommeControle(reponseEcho, 0, reponseEcho.length));
+          const paquetEcho = paquetIpv4(
+            recu.ipDest,
+            recu.ipSource,
+            PROTO_ICMP,
+            reponseEcho,
+            recu.identification,
+          );
+          this.onEvenement?.({ type: 'ping-ok', cible: recu.ipDest });
+          this.injecter?.([
+            trameEthernet(
+              recu.macSource,
+              macVersOctets(macPasserelle(etatActuel.vlan)),
+              ETHERTYPE_IPV4,
+              paquetEcho,
+            ),
+          ]);
+        });
+      }
+      return [];
+    }
 
     const reponse = new Uint8Array(icmp.length);
     reponse.set(icmp);
@@ -354,7 +468,10 @@ export class PontCampus {
       reponse.subarray(0, Math.max(curseur, 300)),
     );
     const paquet = paquetIpv4(etat.gateway, ipDest, PROTO_UDP, datagramme, recu.identification);
-    if (typeMessage === 3) this.onEvenement?.({ type: 'dhcp-bail', ip: bail });
+    if (typeMessage === 3) {
+      this.bailAttribue = bail;
+      this.onEvenement?.({ type: 'dhcp-bail', ip: bail });
+    }
     return [
       trameEthernet(macDest, macVersOctets(macPasserelle(etat.vlan)), ETHERTYPE_IPV4, paquet),
     ];
@@ -413,13 +530,56 @@ export class PontCampus {
     const classeQuestion = lire16(charge, curseur + 2);
     const finQuestion = curseur + 4;
 
-    const adresse = typeQuestion === 1 ? this.resoudreNom(nom, etat) : undefined;
-    // A inconnu : NXDOMAIN. Autre type (AAAA...) : reponse vide, le client
-    // retombera sur IPv4. Dans les deux cas le serveur repond, comme un vrai.
+    const adresseLocale = typeQuestion === 1 ? this.resoudreNom(nom, etat) : undefined;
+    const nomPropre = nom.toLowerCase().replace(/\.$/, '');
+    const estLocal =
+      nomPropre === DOMAINE || nomPropre.endsWith(`.${DOMAINE}`) || !nomPropre.includes('.');
+    if (
+      typeQuestion === 1 &&
+      adresseLocale === undefined &&
+      !estLocal &&
+      this.exterieurPossible(etat)
+    ) {
+      /*
+       * Nom public : resolution reelle en differe (DoH), reponse injectee
+       * a l arrivee. Nom inconnu partout : NXDOMAIN differe, comme un vrai
+       * resolveur recursif. En panne, on ne passe jamais ici.
+       */
+      const question = new Uint8Array(charge.subarray(0, finQuestion));
+      void this.acces.resoudre(nomPropre).then((adresse) => {
+        const etatActuel = this.getEtat();
+        if (!etatActuel.linkUp || etatActuel.panne !== undefined || !etatActuel.dnsDisponible) return;
+        if (adresse !== undefined) this.nomsParIp.set(adresse, nomPropre);
+        this.injecter?.([
+          this.trameDns(recu, portClient, question, drapeaux, classeQuestion, adresse, etatActuel),
+        ]);
+        if (adresse !== undefined) this.onEvenement?.({ type: 'dns-ok', nom: nomPropre });
+      });
+      return [];
+    }
+    const adresse = adresseLocale;
+    // A inconnu (zone locale) : NXDOMAIN. Autre type (AAAA...) : reponse
+    // vide, le client retombera sur IPv4.
     const codeRetour = typeQuestion === 1 && adresse === undefined ? 3 : 0;
+    if (adresse !== undefined) this.onEvenement?.({ type: 'dns-ok', nom });
+    return [this.trameDns(recu, portClient, charge.subarray(0, finQuestion), drapeaux, classeQuestion, adresse, etat, codeRetour)];
+  }
 
+  /** Construit la trame de reponse DNS (locale ou publique). */
+  private trameDns(
+    recu: PaquetRecu,
+    portClient: number,
+    question: Uint8Array,
+    drapeaux: number,
+    classeQuestion: number,
+    adresse: string | undefined,
+    etat: EtatReseauPoste,
+    codeRetourForce?: number,
+  ): Uint8Array {
+    const finQuestion = question.length;
+    const codeRetour = codeRetourForce ?? (adresse === undefined ? 3 : 0);
     const reponse = new Uint8Array(finQuestion + (adresse === undefined ? 0 : 16));
-    reponse.set(charge.subarray(0, finQuestion));
+    reponse.set(question);
     // QR + recursion disponible, RD repris de la question, code retour.
     ecrire16(reponse, 2, 0x8080 | (drapeaux & 0x0100) | codeRetour);
     ecrire16(reponse, 6, adresse === undefined ? 0 : 1); // reponses
@@ -445,7 +605,192 @@ export class PontCampus {
       datagramme,
       recu.identification,
     );
-    if (adresse !== undefined) this.onEvenement?.({ type: 'dns-ok', nom });
-    return [trameEthernet(recu.macSource, macReponse, ETHERTYPE_IPV4, paquet)];
+    return trameEthernet(recu.macSource, macReponse, ETHERTYPE_IPV4, paquet);
+  }
+
+  /*
+   * Mini-repondeur TCP pour le web reel (wget/curl en HTTP/80).
+   *
+   * Le navigateur ne sait pas ouvrir de socket TCP : le pont joue donc le
+   * serveur distant, comme la passerelle apres NAT. Il accepte la
+   * connexion, lit la requete HTTP, recupere la page reelle via
+   * l acces exterieur (fetch direct, CORS permettant) et la renvoie en
+   * segments. Le HTTPS (443) est refuse par RST : on ne peut pas
+   * dechiffrer TLS, et un faux certificat serait pire qu un echec propre.
+   * Une redirection http -> https est suivie par le fetch du navigateur,
+   * la page finale arrive donc quand meme en HTTP dans le poste.
+   */
+  private segmentTcp(
+    connexion: ConnexionTcp,
+    drapeaux: number,
+    charge: Uint8Array,
+    etat: EtatReseauPoste,
+  ): Uint8Array {
+    const segment = new Uint8Array(20 + charge.length);
+    ecrire16(segment, 0, connexion.portServeur);
+    ecrire16(segment, 2, connexion.portClient);
+    ecrire32Seq(segment, 4, connexion.seqServeur);
+    ecrire32Seq(segment, 8, connexion.seqClient);
+    segment[12] = 5 << 4; // en-tete de 20 octets
+    segment[13] = drapeaux;
+    ecrire16(segment, 14, 65535); // fenetre
+    segment.set(charge, 20);
+    const pseudo = new Uint8Array(12 + segment.length);
+    pseudo.set(ipVersOctets(connexion.ipServeur), 0);
+    pseudo.set(ipVersOctets(connexion.ipClient), 4);
+    pseudo[9] = PROTO_TCP;
+    ecrire16(pseudo, 10, segment.length);
+    pseudo.set(segment, 12);
+    ecrire16(segment, 16, sommeControle(pseudo, 0, pseudo.length));
+    const paquet = paquetIpv4(
+      connexion.ipServeur,
+      connexion.ipClient,
+      PROTO_TCP,
+      segment,
+      (this.compteurTcp += 1) & 0xffff,
+    );
+    return trameEthernet(
+      connexion.macClient,
+      macVersOctets(macPasserelle(etat.vlan)),
+      ETHERTYPE_IPV4,
+      paquet,
+    );
+  }
+
+  private traiterTcp(recu: PaquetRecu, etat: EtatReseauPoste): Uint8Array[] {
+    const tcp = recu.charge;
+    if (tcp.length < 20) return [];
+    const portClient = lire16(tcp, 0);
+    const portServeur = lire16(tcp, 2);
+    const seq = lire32(tcp, 4);
+    const longueurEntete = ((tcp[12] ?? 0) >> 4) * 4;
+    if (longueurEntete < 20 || tcp.length < longueurEntete) return [];
+    const drapeaux = tcp[13] ?? 0;
+    const SYN = 0x02;
+    const ACK = 0x10;
+    const FIN = 0x01;
+    const RST = 0x04;
+    const cle = `${recu.ipSource}:${portClient}->${recu.ipDest}:${portServeur}`;
+
+    if (!estIpPublique(recu.ipDest) || !this.exterieurPossible(etat)) return [];
+    if (portServeur === PORT_HTTPS || portServeur !== PORT_HTTP) {
+      // Refus propre et immediat : pas de faux TLS, pas d attente vaine.
+      if (drapeaux & SYN) {
+        const refus: ConnexionTcp = {
+          macClient: recu.macSource,
+          ipClient: recu.ipSource,
+          portClient,
+          ipServeur: recu.ipDest,
+          portServeur,
+          seqClient: (seq + 1) >>> 0,
+          seqServeur: 0,
+          requete: new Uint8Array(0),
+          reponseEnvoyee: true,
+        };
+        return [this.segmentTcp(refus, RST | ACK, new Uint8Array(0), etat)];
+      }
+      return [];
+    }
+
+    if (drapeaux & RST) {
+      this.connexionsTcp.delete(cle);
+      return [];
+    }
+    if ((drapeaux & SYN) !== 0 && (drapeaux & ACK) === 0) {
+      const connexion: ConnexionTcp = {
+        macClient: recu.macSource,
+        ipClient: recu.ipSource,
+        portClient,
+        ipServeur: recu.ipDest,
+        portServeur,
+        seqClient: (seq + 1) >>> 0,
+        seqServeur: (0x4e454f00 + ((this.compteurTcp += 1) & 0xffff)) >>> 0,
+        requete: new Uint8Array(0),
+        reponseEnvoyee: false,
+      };
+      this.connexionsTcp.set(cle, connexion);
+      const trame = this.segmentTcp(connexion, SYN | ACK, new Uint8Array(0), etat);
+      connexion.seqServeur = (connexion.seqServeur + 1) >>> 0;
+      return [trame];
+    }
+    const connexion = this.connexionsTcp.get(cle);
+    if (connexion === undefined) return [];
+    connexion.macClient = recu.macSource;
+
+    const donnees = tcp.subarray(longueurEntete);
+    if (donnees.length > 0 && !connexion.reponseEnvoyee) {
+      // Accepte dans l ordre seulement ; les retransmissions sont ignorees.
+      if (seq === connexion.seqClient) {
+        const fusion = new Uint8Array(connexion.requete.length + donnees.length);
+        fusion.set(connexion.requete);
+        fusion.set(donnees, connexion.requete.length);
+        connexion.requete = fusion;
+        connexion.seqClient = (connexion.seqClient + donnees.length) >>> 0;
+      }
+      const acquittement = this.segmentTcp(connexion, ACK, new Uint8Array(0), etat);
+      const texte = new TextDecoder('latin1').decode(connexion.requete);
+      if (!texte.includes('\r\n\r\n')) return [acquittement];
+      connexion.reponseEnvoyee = true;
+      void this.repondreHttp(connexion, texte, cle);
+      return [acquittement];
+    }
+    if (drapeaux & FIN) {
+      connexion.seqClient = (connexion.seqClient + 1) >>> 0;
+      const trame = this.segmentTcp(connexion, ACK, new Uint8Array(0), etat);
+      if (connexion.reponseEnvoyee) this.connexionsTcp.delete(cle);
+      return [trame];
+    }
+    return [];
+  }
+
+  /** Recupere la page reelle et la renvoie au poste, segmentee, puis FIN. */
+  private async repondreHttp(
+    connexion: ConnexionTcp,
+    requete: string,
+    cle: string,
+  ): Promise<void> {
+    const lignes = requete.split('\r\n');
+    const premiere = lignes[0] ?? '';
+    const chemin = premiere.split(' ')[1] ?? '/';
+    const hote =
+      lignes
+        .find((ligne) => ligne.toLowerCase().startsWith('host:'))
+        ?.slice(5)
+        .trim() ??
+      this.nomsParIp.get(connexion.ipServeur) ??
+      connexion.ipServeur;
+    const url = `http://${hote}${chemin.startsWith('/') ? chemin : `/${chemin}`}`;
+    const resultat = await this.acces.recuperer(url);
+    const etat = this.getEtat();
+    if (!this.exterieurPossible(etat)) {
+      this.connexionsTcp.delete(cle);
+      return;
+    }
+    const corpsBrut =
+      resultat?.corps ??
+      new TextEncoder().encode('Passerelle : site injoignable depuis le campus.\n');
+    // Plafond raisonnable pour un terminal : les pages geantes sont tronquees.
+    const corps = corpsBrut.subarray(0, 1_500_000);
+    const statut = resultat?.statut ?? 502;
+    const entete = new TextEncoder().encode(
+      `HTTP/1.1 ${statut} ${statut === 200 ? 'OK' : 'Reponse'}\r\n` +
+        `Content-Type: ${resultat?.typeContenu ?? 'text/plain'}\r\n` +
+        `Content-Length: ${corps.length}\r\nConnection: close\r\n\r\n`,
+    );
+    const reponse = new Uint8Array(entete.length + corps.length);
+    reponse.set(entete);
+    reponse.set(corps, entete.length);
+    const trames: Uint8Array[] = [];
+    const PSH = 0x08;
+    const ACK = 0x10;
+    const FIN = 0x01;
+    for (let debut = 0; debut < reponse.length; debut += 1200) {
+      const morceau = reponse.subarray(debut, debut + 1200);
+      trames.push(this.segmentTcp(connexion, PSH | ACK, morceau, etat));
+      connexion.seqServeur = (connexion.seqServeur + morceau.length) >>> 0;
+    }
+    trames.push(this.segmentTcp(connexion, FIN | ACK, new Uint8Array(0), etat));
+    connexion.seqServeur = (connexion.seqServeur + 1) >>> 0;
+    this.injecter?.(trames);
   }
 }

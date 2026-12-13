@@ -93,7 +93,7 @@ function facade(
     id: `${prefixe}-ports`,
     kind: 'box',
     position: [0, 0, 0],
-    size: [0.0125, 0.0135, 0.012],
+    size: [0.011, 0.011, 0.012],
     material: MATERIALS.plastiqueSombre,
     instances: poser(corps, [0, 0, 0]),
     static: true,
@@ -112,7 +112,7 @@ function facade(
       kind: 'box',
       position: [0, 0, 0],
       size: [0.005, 0.003, 0.003],
-      material: temoin(couleur, 3.2),
+      material: temoin(couleur, 2.0),
       instances: poser(groupe, [0, 0, 0]),
       static: true,
     });
@@ -223,11 +223,14 @@ export function baie(spec: BaieSpec): BaieConstruite {
     );
   }
 
-  // Trous de fixation, par groupes de trois : le repere visuel d une baie.
+  /*
+   * Trous de fixation : un par unite et par montant (84 par baie).
+   * Trois par unite (252) moiraient de loin sans rien ajouter de pres.
+   */
   const trous: Placement[] = [];
   for (let u = 0; u < 42; u += 1) {
     for (const cote of [-1, 1]) {
-      for (const tiers of [0.25, 0.5, 0.75]) {
+      for (const tiers of [0.5]) {
         trous.push({
           position: pose([
             cote * (LARGEUR_UTILE / 2 + 0.02),
@@ -306,7 +309,7 @@ export function baie(spec: BaieSpec): BaieConstruite {
       `${spec.id}-temoin-haut-${t}`,
       [-0.18 + t * 0.072, hauteurBaie - 0.14, profondeur / 2 - 0.02],
       [0.035, 0.018, 0.012],
-      temoin(t === 5 ? ORANGE : VERT, 2.6),
+      temoin(t === 5 ? ORANGE : VERT, 1.9),
     );
   }
 

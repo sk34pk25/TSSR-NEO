@@ -104,4 +104,49 @@ test.describe('postes linux du campus', () => {
     await page.getByRole('button', { name: 'Ouvrir ce poste' }).nth(1).click();
     await expect(terminal).toContainText('camille@PC-CAMILLE-01:~$', { timeout: 30_000 });
   });
+
+  test('exterieur hybride : DNS, ping et web reels, sans compte', async ({ page }) => {
+    test.setTimeout(240_000);
+    // Aucun Internet reel en CI : DoH, sonde et page sont interceptes,
+    // avec les en-tetes CORS que le vrai example.com autorise.
+    await page.route('https://cloudflare-dns.com/**', async (route) => {
+      await route.fulfill({
+        contentType: 'application/dns-json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({
+          Answer: [{ name: 'example.com', type: 1, TTL: 300, data: '93.184.215.14' }],
+        }),
+      });
+    });
+    await page.route('https://example.com/**', async (route) => {
+      await route.fulfill({ status: 200, body: '' });
+    });
+    await page.route('http://example.com/**', async (route) => {
+      await route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: '<h1>Exemple exterieur</h1>',
+      });
+    });
+
+    await page.goto('./#/postes/pc-lea');
+    await page.getByRole('navigation', { name: 'Navigation principale' }).waitFor();
+    const priseEnMain = page.getByRole('dialog', { name: 'Prise en main de TSSR NEO' });
+    if (await priseEnMain.isVisible().catch(() => false)) {
+      await page.getByRole('button', { name: 'Passer' }).click();
+      await priseEnMain.waitFor({ state: 'hidden' });
+    }
+    const terminal = page.getByTestId('poste-linux-terminal');
+    await expect(terminal).toContainText('lea@PC-LEA-01:~$', { timeout: 120_000 });
+    await terminal.click();
+
+    await page.keyboard.type('ping -c 1 -W 5 example.com\n', { delay: 20 });
+    await expect(terminal).toContainText('93.184.215.14', { timeout: 30_000 });
+    await expect(terminal).toContainText(/1 packets transmitted, 1 received|0% packet loss/, {
+      timeout: 30_000,
+    });
+
+    await page.keyboard.type('wget -qO- http://example.com/\n', { delay: 20 });
+    await expect(terminal).toContainText('Exemple exterieur', { timeout: 30_000 });
+  });
 });

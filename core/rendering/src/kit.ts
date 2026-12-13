@@ -469,7 +469,11 @@ export function compacter(
       conserves.push(node);
       continue;
     }
-    const cle = `${node.kind}|${node.planMasque ? 'plan' : 'sol'}|${JSON.stringify(node.material)}`;
+    // Decalques et pleins separes : melanges, la detection par mediane
+    // ratait les surfaces fines et elles scintillaient.
+    const dims = node.size ?? [1, 1, 1];
+    const mince = Math.min(dims[0], dims[1], dims[2]) <= 0.045;
+    const cle = `${node.kind}|${node.planMasque ? 'plan' : 'sol'}|${mince ? 'decalque' : 'plein'}|${JSON.stringify(node.material)}`;
     const groupe = groupes.get(cle) ?? { material: node.material, kind: node.kind, membres: [] };
     groupe.membres.push(node);
     groupes.set(cle, groupe);
@@ -596,6 +600,8 @@ export function objet(
     sansCollider?: boolean;
     /** Emprise reelle du modele, quand elle differe de la primitive. */
     emprise?: readonly [number, number];
+    /** Exemplaire unique deplacable a l execution (siege occupe). */
+    pilotable?: boolean;
   } = {},
 ): Piece {
   if (placements.length === 0) return vide();
@@ -630,6 +636,24 @@ export function objet(
               placement.yaw ?? 0,
             );
           });
+  if (options.pilotable === true && placements.length === 1) {
+    const placement = placements[0] as Placement;
+    return {
+      nodes: [
+        {
+          ...primitive,
+          id,
+          position: [placement.position[0], placement.position[1] + hauteur / 2, placement.position[2]],
+          rotation: [0, placement.yaw ?? 0, 0],
+          material,
+          model: { assetId, offsetY: -hauteur / 2, pilotable: true },
+          static: false,
+          ...(options.interactive === undefined ? {} : { interactive: options.interactive }),
+        },
+      ],
+      colliders,
+    };
+  }
   return {
     nodes: [
       {

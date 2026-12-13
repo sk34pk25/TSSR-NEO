@@ -56,8 +56,11 @@ const DISTANCE_REPRISE = 3.9;
 const DUREE_QUESTION = 6;
 /** Delai minimal entre deux interpellations de la meme personne. */
 const DELAI_QUESTION = 45;
-/** Ecart d orientation maximal d une personne assise qui se retourne. */
-const PIVOT_ASSIS = 0.72;
+/*
+ * Une personne assise se retourne entierement vers le joueur : le pivot
+ * limite a 0,72 rad laissait Camille et Thomas de trois quarts dos quand
+ * on arrivait derriere eux (retour Patrik). Le siege pivote avec elle.
+ */
 
 export interface PresenceNpc {
   id: string;
@@ -83,6 +86,8 @@ export interface PresenceNpc {
    * d affichage et une fois par approche. Undefined le reste du temps.
    */
   questionApproche: string | undefined;
+  /** Siege occupe a deplacer avec la personne, si elle en a un. */
+  siege: { id: string; position: Vec3; orientation: number } | undefined;
   /** Destination courante, pour l affichage en mode developpeur. */
   destination: string | undefined;
 }
@@ -202,6 +207,9 @@ interface Interne {
    * se retourne entierement vers le joueur.
    */
   postureAssise: boolean;
+  /** Recul courant du siege, en metres derriere sa position de repos. */
+  siegeRecul: number;
+  siegeOrientation: number;
 }
 
 function distancePlane(a: Vec3, b: Vec3): number {
@@ -308,6 +316,8 @@ export class NpcRuntime {
         depuisPause: 0,
         graine: graineDe(spec.id),
         postureAssise: spec.activite === 'assis',
+        siegeRecul: 0,
+        siegeOrientation: spec.siege?.orientation ?? 0,
       };
       commencerTache(gens, gens.tache, gens.orientationTache);
       /*
@@ -342,6 +352,7 @@ export class NpcRuntime {
       gens.questionRestante = Math.max(0, gens.questionRestante - delta);
       this.surveillerApproche(gens, joueur);
       gens.orientation = tournerVers(gens.orientation, gens.orientationVoulue, delta);
+      this.avancerSiege(gens, delta);
 
       // En conversation, on reste : avant, `engager` etait ecrase a chaque
       // image pour les personnages sans itineraire, et un assis se relevait.
@@ -441,6 +452,7 @@ export class NpcRuntime {
           ? gens.spec.questionApproche
           : undefined,
       destination: gens.spec.itineraire?.[gens.etape]?.nom,
+      siege: this.siegeDe(gens),
     }));
   }
 
@@ -495,14 +507,49 @@ export class NpcRuntime {
         joueur[0] - gens.position[0],
         joueur[2] - gens.position[2],
       );
-      gens.orientationVoulue = this.assis(gens)
-        ? gens.orientationTache +
-          Math.max(
-            -PIVOT_ASSIS,
-            Math.min(PIVOT_ASSIS, ecartAngle(gens.orientationTache, versJoueur)),
-          )
-        : versJoueur;
+      gens.orientationVoulue = versJoueur;
     }
+  }
+
+  /**
+   * Siege qui suit la personne : pivot a 85 % de son retournement et
+   * recul de 6 cm quand elle se tourne vers le joueur ; recul de 38 cm
+   * et pivot quand elle se leve, siege laisse recule pendant son absence,
+   * retour exact a la position de repos quand elle se rassoit.
+   */
+  private avancerSiege(gens: Interne, delta: number): void {
+    const siege = gens.spec.siege;
+    if (siege === undefined) return;
+    const ecart = ecartAngle(siege.orientation, gens.orientation);
+    const cibleRecul = gens.postureAssise
+      ? gens.approche || gens.engage
+        ? 0.06 * Math.min(1, Math.abs(ecart) / 0.5)
+        : 0
+      : 0.38;
+    const cibleOrientation = gens.postureAssise
+      ? siege.orientation + 0.85 * ecart
+      : siege.orientation + 0.5;
+    const pas = 0.9 * delta;
+    gens.siegeRecul += Math.max(-pas, Math.min(pas, cibleRecul - gens.siegeRecul));
+    gens.siegeOrientation = tournerVers(gens.siegeOrientation, cibleOrientation, delta);
+  }
+
+  private siegeDe(
+    gens: Interne,
+  ): { id: string; position: Vec3; orientation: number } | undefined {
+    const siege = gens.spec.siege;
+    if (siege === undefined) return undefined;
+    const avantX = Math.sin(siege.orientation);
+    const avantZ = Math.cos(siege.orientation);
+    return {
+      id: siege.id,
+      position: [
+        siege.position[0] - avantX * gens.siegeRecul,
+        siege.position[1],
+        siege.position[2] - avantZ * gens.siegeRecul,
+      ],
+      orientation: gens.siegeOrientation,
+    };
   }
 
   /** La personne est-elle assise maintenant (pas seulement a son poste) ? */
@@ -666,7 +713,23 @@ export class NpcRuntime {
      * c est le cas de quelqu un qui se leve de sa chaise. Le refuser aurait
      * oblige a le replacer d un bond sur le sol, ce qui se voit.
      */
-    if (navigation.estMarchable(nouvelle) || !navigation.estMarchable(gens.position)) {
+    /*
+     * Approche finale d un siege : le poste est dans le volume de
+     * collision du bureau, le dernier metre n est donc pas « marchable ».
+     * Le refuser empechait Thomas de jamais se rasseoir : il restait
+     * debout a cote de son bureau puis repartait (constate en v3).
+     */
+    const destination = gens.spec.itineraire?.[gens.etape];
+    const pointFinal = gens.chemin[gens.chemin.length - 1];
+    const approcheSiege =
+      destination?.activite === 'assis' &&
+      pointFinal !== undefined &&
+      distancePlane(gens.position, pointFinal) < 1.3;
+    if (
+      navigation.estMarchable(nouvelle) ||
+      !navigation.estMarchable(gens.position) ||
+      approcheSiege
+    ) {
       gens.position = nouvelle;
       if (navigation.estMarchable(nouvelle)) gens.dernierPointSur = nouvelle;
       gens.blocages = 0;

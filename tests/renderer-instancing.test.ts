@@ -56,9 +56,10 @@ describe('profils : GPU reel contre rendu logiciel', () => {
     expect(profil.pixelRatio).toBeCloseTo(1.25);
   });
 
-  it('balanced et au-dela : anisotropie 8', () => {
+  it('balanced et au-dela : anisotropie relevee contre le moire', () => {
+    const attendu = { balanced: 8, quality: 12, ultra: 16 } as const;
     for (const qualite of ['balanced', 'quality', 'ultra'] as const) {
-      expect(QUALITY_PROFILES[qualite].anisotropie).toBe(8);
+      expect(QUALITY_PROFILES[qualite].anisotropie).toBe(attendu[qualite]);
       expect(QUALITY_PROFILES[qualite].antialias).toBe(true);
     }
   });

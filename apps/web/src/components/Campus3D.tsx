@@ -4,6 +4,11 @@ import { CampusInteraction } from './CampusInteraction.tsx';
 import { PanneauCommandes } from './PanneauCommandes.tsx';
 import { nomDeTouche, type Bindings, type Disposition } from '../state/controls.ts';
 import {
+  lireManette,
+  manetteConnectee,
+  type LectureManette,
+} from '../state/manette.ts';
+import {
   CAMPUS_SPAWN,
   CAMPUS_SPAWN_YAW,
   CAMPUS_ZONES,
@@ -12,6 +17,8 @@ import {
   inputFromKeys,
   interactionLaPlusProche,
   NpcRuntime,
+  avancerPortes,
+  etatsPortesInitiaux,
   segmentBloque,
   zoneAt,
   zoneById,
@@ -305,6 +312,14 @@ export function Campus3D({
   const commandesRef = useRef(commandes);
   commandesRef.current = commandes;
   const [panneauOuvert, setPanneauOuvert] = useState(false);
+  const panneauOuvertRef = useRef(false);
+  panneauOuvertRef.current = panneauOuvert;
+  /** Manette connectee (Xbox/PlayStation) : invites adaptees quand presente. */
+  const [manette, setManette] = useState<LectureManette | undefined>(undefined);
+  const manetteFamilleRef = useRef<string | undefined>(undefined);
+  const boutonsManetteRef = useRef({ interagir: false, retour: false, carte: false, aide: false });
+  const etatsPortesRef = useRef(etatsPortesInitiaux());
+  const portesBloqueesRef = useRef<string>('');
   const [aideVisible, setAideVisible] = useState(montrerAide);
   const [zoneOccupee, setZoneOccupee] = useState<string | undefined>(undefined);
   const ouvertRef = useRef(false);
@@ -316,6 +331,22 @@ export function Campus3D({
     ouvertCibleRef.current = undefined;
     ouvertRef.current = false;
     setOuvert(undefined);
+  }, []);
+  /** Ouvre l objet a portee : meme geste au clavier (E) et a la manette. */
+  const ouvrirAPortee = useCallback((): boolean => {
+    if (!aPorteeRef.current || ouvertRef.current) return false;
+    ouvertRef.current = true;
+    ouvertCibleRef.current = aPorteeRef.current;
+    if (aPorteeRef.current.kind === 'npc') {
+      vieRef.current?.engager(aPorteeRef.current.targetId, true);
+    }
+    setOuvert(aPorteeRef.current);
+    onSonRef.current('panneau-ouvert');
+    if (aPorteeRef.current.kind === 'npc') onParoleRef.current(true);
+    pressedRef.current.clear();
+    touchesVuesRef.current.clear();
+    aRelacherRef.current.clear();
+    return true;
   }, []);
   const [stats, setStats] = useState<RenderStats>({
     fps: 0,
@@ -433,8 +464,68 @@ export function Campus3D({
     let dernieresStats = 0;
     const loop = (now: number): void => {
       const renderer = rendererRef.current;
+      /*
+       * Manette Xbox/PlayStation (mapping standard) : sticks et boutons
+       * fusionnes avec le clavier, actions sur front montant seulement.
+       * Le retour ferme aussi un outil ouvert, comme Echap.
+       */
+      const brute = manetteConnectee();
+      const lecture = brute === undefined ? undefined : lireManette(brute);
+      if ((lecture?.famille ?? undefined) !== manetteFamilleRef.current) {
+        manetteFamilleRef.current = lecture?.famille;
+        setManette(lecture);
+      }
+      if (lecture !== undefined) {
+        const avant = boutonsManetteRef.current;
+        const front = (cle: keyof typeof avant): boolean =>
+          lecture[cle] && !avant[cle];
+        if (front('retour')) {
+          if (ouvertRef.current) {
+            fermerOuvert();
+            onSonRef.current('panneau-ferme');
+            onParoleRef.current(false);
+          } else if (panneauOuvertRef.current) {
+            setPanneauOuvert(false);
+          } else if (modeRef.current === 'tactical') {
+            controllerRef.current.setMode('first-person');
+            modeRef.current = 'first-person';
+            setMode('first-person');
+          }
+        }
+        if (!ouvertRef.current && front('interagir')) ouvrirAPortee();
+        if (!ouvertRef.current && front('carte')) {
+          const suivant = modeRef.current === 'tactical' ? 'first-person' : 'tactical';
+          controllerRef.current.setMode(suivant);
+          modeRef.current = suivant;
+          setMode(suivant);
+        }
+        if (!ouvertRef.current && front('aide')) {
+          setPanneauOuvert((ouvert) => !ouvert);
+        }
+        boutonsManetteRef.current = {
+          interagir: lecture.interagir,
+          retour: lecture.retour,
+          carte: lecture.carte,
+          aide: lecture.aide,
+        };
+      }
       if (renderer && !ouvertRef.current) {
-        const input = inputFromKeys(pressedRef.current, commandesRef.current);
+        const clavier = inputFromKeys(pressedRef.current, commandesRef.current);
+        const borner = (valeur: number): number => Math.max(-1, Math.min(1, valeur));
+        const input =
+          lecture === undefined
+            ? clavier
+            : {
+                forward: borner(clavier.forward + lecture.input.forward),
+                strafe: borner(clavier.strafe + lecture.input.strafe),
+                turn: borner(clavier.turn + lecture.input.turn),
+                look: borner(clavier.look + lecture.input.look),
+                yaw: clavier.yaw,
+                pitch: clavier.pitch,
+                run: clavier.run || lecture.input.run,
+                jump: Boolean(clavier.jump || lecture.input.jump),
+                crouch: Boolean(clavier.crouch || lecture.input.crouch),
+              };
         for (const code of pressedRef.current) touchesVuesRef.current.add(code);
         for (const code of aRelacherRef.current) {
           pressedRef.current.delete(code);
@@ -478,6 +569,18 @@ export function Campus3D({
               presence.animation,
               presence.tache,
             );
+            if (presence.siege !== undefined) {
+              // Le siege pivote/recule avec la personne ; la primitive de
+              // repli suit aussi, au cas ou le modele n est pas charge.
+              renderer.deplacerModele?.(
+                presence.siege.id,
+                presence.siege.position,
+                presence.siege.orientation,
+              );
+              renderer.applyPatches([
+                { id: presence.siege.id, position: presence.siege.position },
+              ]);
+            }
             if (presence.questionApproche !== undefined) {
               bulle = {
                 id: presence.id,
@@ -490,6 +593,28 @@ export function Campus3D({
           if (cleBulle !== bulleApprocheRef.current) {
             bulleApprocheRef.current = cleBulle;
             setBulleApproche(bulle);
+          }
+        }
+
+        /*
+         * Portes automatiques : capteur pour le joueur (vue sur place) et
+         * pour chaque personnage. L embrasure reste bloquante tant que
+         * l ouverture est insuffisante.
+         */
+        {
+          const acteurs: [number, number, number][] = [...positionsCourantes.values()].map(
+            (position) => [...position] as [number, number, number],
+          );
+          if (modeRef.current === 'first-person') acteurs.push([...camera.position]);
+          const portes = avancerPortes(etatsPortesRef.current, acteurs, (now - last) / 1000);
+          if (portes.patches.length > 0) renderer.applyPatches(portes.patches);
+          const cleBloquees = portes.bloquees.map((porte) => porte.zoneId).join(',');
+          if (cleBloquees !== portesBloqueesRef.current) {
+            portesBloqueesRef.current = cleBloquees;
+            controllerRef.current.setColliders([
+              ...scene.colliders,
+              ...portes.bloquees.map((porte) => porte.collider),
+            ]);
           }
         }
 
@@ -584,7 +709,7 @@ export function Campus3D({
     return () => {
       if (rafRef.current !== undefined) cancelAnimationFrame(rafRef.current);
     };
-  }, [status, scene, reduceMotion]);
+  }, [status, scene, reduceMotion, fermerOuvert, ouvrirAPortee]);
 
   useEffect(() => {
     const onDown = (event: KeyboardEvent): void => {
@@ -612,27 +737,26 @@ export function Campus3D({
         setPanneauOuvert((ouvert) => !ouvert);
         return;
       }
+      if (event.code === commandesRef.current.carte && !event.repeat) {
+        event.preventDefault();
+        const suivant = modeRef.current === 'tactical' ? 'first-person' : 'tactical';
+        controllerRef.current.setMode(suivant);
+        modeRef.current = suivant;
+        setMode(suivant);
+        return;
+      }
       if (event.code === commandesRef.current.interagir && aPorteeRef.current) {
         event.preventDefault();
-        ouvertRef.current = true;
-        ouvertCibleRef.current = aPorteeRef.current;
-        if (aPorteeRef.current.kind === 'npc') {
-          vieRef.current?.engager(aPorteeRef.current.targetId, true);
-        }
-        setOuvert(aPorteeRef.current);
-        onSonRef.current('panneau-ouvert');
-        if (aPorteeRef.current.kind === 'npc') onParoleRef.current(true);
-        pressedRef.current.clear(); touchesVuesRef.current.clear(); aRelacherRef.current.clear();
+        ouvrirAPortee();
         return;
       }
       aRelacherRef.current.delete(event.code);
       if (!event.repeat) touchesVuesRef.current.delete(event.code);
       pressedRef.current.add(event.code);
-      if (
-        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyQ', 'ArrowUp', 'ArrowDown'].includes(
-          event.code,
-        )
-      ) {
+      // Toute touche liee a une action est avalee : Espace ne fait pas
+      // defiler la page, les fleches non plus, quelle que soit la touche
+      // choisie par remappage.
+      if (Object.values(commandesRef.current).includes(event.code)) {
         event.preventDefault();
       }
     };
@@ -654,7 +778,7 @@ export function Campus3D({
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [fermerOuvert]);
+  }, [fermerOuvert, ouvrirAPortee]);
 
   useEffect(() => {
     const onResize = (): void => rendererRef.current?.resize();
@@ -839,7 +963,11 @@ export function Campus3D({
 
             {aPortee && !ouvert ? (
               <div className="campus3d__invite" role="status">
-                <kbd>{nomDeTouche(commandes.interagir, disposition)}</kbd>
+                <kbd>
+                  {manette === undefined
+                    ? nomDeTouche(commandes.interagir, disposition)
+                    : manette.libelles.interagir}
+                </kbd>
                 <span>
                   {aPortee.verbe ?? 'Utiliser'} — {aPortee.label}
                 </span>
@@ -938,6 +1066,29 @@ export function Campus3D({
                     <dd>marcher plus vite</dd>
                   </div>
                   <div>
+                    <dt>
+                      {nomDeTouche(commandes.sauter, disposition)} /{' '}
+                      {nomDeTouche(commandes.accroupi, disposition)}
+                    </dt>
+                    <dd>sauter / s’accroupir</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      {nomDeTouche(commandes.carte, disposition)} /{' '}
+                      {nomDeTouche(commandes.commandes, disposition)}
+                    </dt>
+                    <dd>plan du site / aide</dd>
+                  </div>
+                  {manette === undefined ? null : (
+                    <div>
+                      <dt>
+                        {manette.libelles.interagir} / {manette.libelles.retour} /{' '}
+                        {manette.libelles.carte}
+                      </dt>
+                      <dd>manette : utiliser / retour / plan</dd>
+                    </div>
+                  )}
+                  <div>
                     <dt>Échap</dt>
                     <dd>fermer</dd>
                   </div>
@@ -957,9 +1108,17 @@ export function Campus3D({
 
             {ouvert || aideVisible ? null : (
               <p className="campus3d__help neo-dim">
-                {disposition === 'azerty' ? 'Z Q S D' : 'W A S D'} pour se déplacer, flèches pour
-                tourner la tête, Maj pour marcher plus vite. E pour utiliser ce qu’on a devant
-                soi. Cliquer une porte pour y entrer.
+                {nomDeTouche(commandes.avancer, disposition)}{' '}
+                {nomDeTouche(commandes.gauche, disposition)}{' '}
+                {nomDeTouche(commandes.reculer, disposition)}{' '}
+                {nomDeTouche(commandes.droite, disposition)} pour se déplacer, flèches ou souris
+                pour regarder, {nomDeTouche(commandes.courir, disposition)} pour marcher plus
+                vite, {nomDeTouche(commandes.interagir, disposition)} pour utiliser ce qu’on a
+                devant soi, {nomDeTouche(commandes.carte, disposition)} pour le plan,{' '}
+                {nomDeTouche(commandes.commandes, disposition)} pour l’aide.
+                {manette === undefined
+                  ? ' Manette Xbox/PlayStation acceptée.'
+                  : ` Manette connectée : ${manette.libelles.interagir} utiliser, ${manette.libelles.retour} retour.`}
               </p>
             )}
           </>

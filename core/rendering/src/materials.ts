@@ -29,32 +29,32 @@ export const MATERIALS = {
   /** Peinture mate claire, la surface dominante d un batiment de bureaux. */
   murClair: rgb(238, 232, 222, { roughness: 0.94, texture: 'grain' }),
   /** Rappel de couleur sur un pan de mur, pour distinguer une piece d une autre. */
-  murAccentChaud: rgb(214, 138, 86, { roughness: 0.9, texture: 'grain' }),
-  murAccentVert: rgb(84, 148, 106, { roughness: 0.9, texture: 'grain' }),
-  murAccentBleu: rgb(72, 122, 178, { roughness: 0.9, texture: 'grain' }),
+  murAccentChaud: rgb(198, 152, 112, { roughness: 0.9, texture: 'grain' }),
+  murAccentVert: rgb(106, 144, 118, { roughness: 0.9, texture: 'grain' }),
+  murAccentBleu: rgb(96, 130, 158, { roughness: 0.9, texture: 'grain' }),
   /** Beton lisse des locaux techniques, franchement plus froid et plus sombre. */
-  betonTechnique: rgb(104, 116, 130, { roughness: 0.95, texture: 'grain' }),
+  betonTechnique: rgb(116, 126, 138, { roughness: 0.95, texture: 'grain' }),
   plafondAcoustique: rgb(244, 242, 238, {
     roughness: 0.98,
     texture: 'plafond',
     // Rebond lumineux simule : sans lui le plafond reste noir entre les
     // luminaires, quelle que soit l ambiance de la piece.
     emissive: [0.62, 0.6, 0.56],
-    emissiveIntensity: 0.16,
+    emissiveIntensity: 0.08,
   }),
   plinthe: rgb(52, 54, 60, { roughness: 0.7, texture: 'metal' }),
 
   // ------------------------------------------------------------------- sols
-  moquetteBureau: rgb(74, 92, 128, { roughness: 0.99, texture: 'dalles' }),
-  moquetteChaude: rgb(156, 104, 78, { roughness: 0.99, texture: 'dalles' }),
+  moquetteBureau: rgb(92, 104, 124, { roughness: 0.99, texture: 'moquette' }),
+  moquetteChaude: rgb(148, 118, 96, { roughness: 0.99, texture: 'moquette' }),
   parquet: rgb(178, 128, 78, { roughness: 0.62, texture: 'parquet' }),
   carrelageHall: rgb(222, 216, 204, { metallic: 0.04, roughness: 0.35, texture: 'dalles' }),
-  solTechnique: rgb(84, 98, 114, { metallic: 0.08, roughness: 0.55, texture: 'dalles' }),
-  dalleAntistatique: rgb(52, 66, 90, { metallic: 0.1, roughness: 0.45, texture: 'dalles' }),
+  solTechnique: rgb(96, 108, 120, { metallic: 0.08, roughness: 0.55, texture: 'dalles' }),
+  dalleAntistatique: rgb(66, 78, 96, { metallic: 0.1, roughness: 0.45, texture: 'dalles' }),
 
   // -------------------------------------------------------------- mobilier
-  boisClair: rgb(210, 164, 108, { roughness: 0.55, texture: 'bois' }),
-  boisFonce: rgb(122, 80, 50, { roughness: 0.6, texture: 'bois' }),
+  boisClair: rgb(196, 148, 96, { roughness: 0.55, texture: 'bois' }),
+  boisFonce: rgb(108, 72, 46, { roughness: 0.6, texture: 'bois' }),
   stratifieBlanc: rgb(226, 224, 220, { roughness: 0.4, texture: 'grain' }),
   metalPeintSombre: rgb(58, 60, 64, { metallic: 0.55, roughness: 0.42, texture: 'metal' }),
   metalBrosse: rgb(158, 162, 168, { metallic: 0.8, roughness: 0.32, texture: 'metal' }),
@@ -87,7 +87,7 @@ export const MATERIALS = {
   menuiserie: rgb(70, 72, 76, { metallic: 0.4, roughness: 0.45, texture: 'metal' }),
 
   // ------------------------------------------------------------- vegetal
-  feuillage: rgb(52, 138, 70, { roughness: 0.9, texture: 'pelouse' }),
+  feuillage: rgb(76, 132, 84, { roughness: 0.9, texture: 'pelouse' }),
   potTerreCuite: rgb(168, 104, 76, { roughness: 0.9, texture: 'grain' }),
   terreau: rgb(58, 46, 38, { roughness: 1, texture: 'grain' }),
 
@@ -107,13 +107,13 @@ export const MATERIALS = {
   } as MaterialSpec,
   ecranEteint: rgb(24, 26, 30, { metallic: 0.2, roughness: 0.2, texture: 'metal' }),
 
-  tapisBleu: rgb(72, 98, 128, { roughness: 0.99, texture: 'tissu' }),
-  tapisTerracotta: rgb(168, 104, 80, { roughness: 0.99, texture: 'tissu' }),
-  tapisVert: rgb(84, 128, 100, { roughness: 0.99, texture: 'tissu' }),
-  afficheBleue: rgb(36, 112, 190, { roughness: 0.7, texture: 'grain' }),
-  afficheOrange: rgb(238, 128, 44, { roughness: 0.7, texture: 'grain' }),
-  afficheVerte: rgb(52, 168, 96, { roughness: 0.7, texture: 'grain' }),
-  afficheRouge: rgb(210, 62, 56, { roughness: 0.7, texture: 'grain' }),
+  tapisBleu: rgb(96, 116, 138, { roughness: 0.99, texture: 'moquette' }),
+  tapisTerracotta: rgb(160, 120, 98, { roughness: 0.99, texture: 'moquette' }),
+  tapisVert: rgb(104, 138, 112, { roughness: 0.99, texture: 'moquette' }),
+  afficheBleue: rgb(74, 118, 164, { roughness: 0.7, texture: 'grain' }),
+  afficheOrange: rgb(214, 140, 84, { roughness: 0.7, texture: 'grain' }),
+  afficheVerte: rgb(92, 150, 110, { roughness: 0.7, texture: 'grain' }),
+  afficheRouge: rgb(188, 92, 84, { roughness: 0.7, texture: 'grain' }),
   rougeSecurite: rgb(190, 44, 38, { metallic: 0.3, roughness: 0.4, texture: 'metal' }),
   marquageJaune: rgb(216, 176, 64, { roughness: 0.8, texture: 'grain' }),
   pave: rgb(196, 188, 172, { roughness: 0.9, texture: 'dalles' }),
@@ -127,11 +127,11 @@ export const MATERIALS = {
 
   // ------------------------------------------- design : accents et signaletique
   /** Lambris colore bas de mur, decline par zone via teinte(). */
-  lambris: rgb(112, 128, 138, { roughness: 0.82, texture: 'bois' }),
+  lambris: rgb(122, 134, 142, { roughness: 0.82, texture: 'grain' }),
   /** Tasseaux bois des cloisons decoratives. */
   tasseau: rgb(168, 116, 70, { roughness: 0.58, texture: 'bois' }),
   /** Bandeau de sol / cheminement colore. */
-  cheminement: rgb(92, 138, 148, { roughness: 0.7, texture: 'dalles' }),
+  cheminement: rgb(110, 140, 144, { roughness: 0.85, texture: 'grain' }),
   nuage: rgb(250, 252, 255, { roughness: 1 }),
   soleil: {
     color: [1, 0.92, 0.66],
@@ -144,8 +144,8 @@ export const MATERIALS = {
   facadeVoisinB: rgb(178, 200, 220, { roughness: 0.92, texture: 'grain' }),
 
   // ---------------------------------------------------------- exterieur
-  cielJour: rgb(110, 178, 232, { roughness: 1 }),
-  pelouse: rgb(76, 150, 72, { roughness: 1, texture: 'pelouse' }),
+  cielJour: rgb(138, 188, 224, { roughness: 1 }),
+  pelouse: rgb(96, 148, 88, { roughness: 1, texture: 'pelouse' }),
   bitume: rgb(66, 70, 80, { roughness: 0.95, texture: 'bitume' }),
 } as const satisfies Record<string, MaterialSpec>;
 
@@ -164,7 +164,7 @@ export function teinte(base: MaterialSpec, facteur: number): MaterialSpec {
 }
 
 /** Temoin lumineux d equipement : la couleur porte l etat, pas la decoration. */
-export function temoin(couleur: Vec3, intensite = 2.6): MaterialSpec {
+export function temoin(couleur: Vec3, intensite = 1.9): MaterialSpec {
   return {
     color: couleur,
     emissive: couleur,
