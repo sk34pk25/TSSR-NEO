@@ -93,8 +93,16 @@ export class NpcRuntime {
         etape: 0,
         chemin: [],
         indexChemin: 0,
-        // Une premiere attente decalee evite que tout le monde parte ensemble.
-        attente: 2 + liste.indexOf(spec) * 1.7,
+        /*
+         * La premiere etape de l itineraire est le lieu ou la personne se
+         * tient au depart : sa pause s applique donc des le montage, avec un
+         * decalage qui evite que tout le monde parte ensemble. Sans elle,
+         * Thomas quittait son poste apres cinq secondes alors que son
+         * itineraire l y gardait assis quarante secondes, et il traversait
+         * l allee d entree des Bureaux en sens inverse du visiteur, masquant
+         * l invite de son poste (runs CI n°67 a 69).
+         */
+        attente: (spec.itineraire?.[0]?.pause ?? 0) + 2 + liste.indexOf(spec) * 1.7,
         dernierPointSur: sur,
         blocages: 0,
         engage: false,

@@ -796,7 +796,10 @@ export function Campus3D({
               </button>
             )}
 
-            {aideVisible ? (
+            {/* L aide s efface quand un outil est ouvert : elle flottait
+                par-dessus le poste et interceptait les clics destines au
+                terminal (run CI n°69, fenetre etroite). */}
+            {aideVisible && !ouvert ? (
               <div className="campus3d__tutoriel" role="status">
                 <strong>Vous etes dans les locaux</strong>
                 <dl>

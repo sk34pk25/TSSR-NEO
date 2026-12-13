@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { chercherUnObjetManipulable } from './recherche-invite.ts';
 
 /**
  * Verifications de bout en bout sur l application reellement construite.
@@ -90,75 +91,6 @@ async function attendreCampus(page: Page): Promise<void> {
       { timeout: 15_000, polling: 200 },
     )
     .catch(() => undefined);
-}
-
-/**
- * Cherche des yeux un objet manipulable, comme quelqu un qui entre dans une
- * piece : quelques pas, puis un tour d horizon, jusqu a ce que quelque chose
- * devienne utilisable.
- */
-async function chercherUnObjetManipulable(
-  page: Page,
-  invite: ReturnType<Page['locator']>,
-  attendu: RegExp = /./,
-): Promise<void> {
-  void invite;
-  /*
-   * Recherche en maintenant la touche, comme un utilisateur qui avance en
-   * gardant l oeil sur l invite et s arrete des qu elle propose ce qu il
-   * cherche. L ancienne recherche par appuis discrets calibres en temps
-   * reel ratait la fenetre d invite a tres basse cadence : le pas reel
-   * dependait de l image qui lisait l appui (delta plafonne), et chaque
-   * lecture Playwright attendait des secondes sur le fil principal sature
-   * par le rendu logiciel (run CI n°68, variante fenetre-etroite en
-   * timeout alors que les trois autres passaient). Ici un seul aller-
-   * retour : l evenement clavier passe par le meme chemin produit, et la
-   * touche est relachee dans la page des que l invite attendue apparait,
-   * sans depasser la cible pendant l attente d un aller-retour.
-   */
-  const chercherEnMaintenant = async (
-    touche: string,
-    dureeMaxMs: number,
-  ): Promise<boolean> =>
-    page.evaluate(
-      ({ touche, motif, dureeMaxMs }) =>
-        new Promise<boolean>((resolve) => {
-          const attenduRe = new RegExp(motif);
-          const trouve = (): boolean =>
-            attenduRe.test(
-              document.querySelector('.campus3d__invite')?.textContent ?? '',
-            );
-          if (trouve()) {
-            resolve(true);
-            return;
-          }
-          window.dispatchEvent(
-            new KeyboardEvent('keydown', { code: touche, bubbles: true }),
-          );
-          const debut = Date.now();
-          const minuteur = setInterval(() => {
-            if (trouve() || Date.now() - debut > dureeMaxMs) {
-              clearInterval(minuteur);
-              window.dispatchEvent(
-                new KeyboardEvent('keyup', { code: touche, bubbles: true }),
-              );
-              resolve(trouve());
-            }
-          }, 50);
-        }),
-      { touche, motif: attendu.source, dureeMaxMs },
-    );
-
-  // Droit devant d abord : on arrive face a ce que la piece sert a faire.
-  if (await chercherEnMaintenant('KeyZ', 20_000)) return;
-  // Repli : un tour d horizon complet, en pivotant sur place.
-  if (await chercherEnMaintenant('ArrowRight', 20_000)) return;
-  // Puis avancer par etapes en balayant du regard a chaque etape.
-  for (let etape = 0; etape < 4; etape += 1) {
-    if (await chercherEnMaintenant('KeyZ', 6_000)) return;
-    if (await chercherEnMaintenant('ArrowRight', 12_000)) return;
-  }
-
 }
 
 test.describe('fumee', () => {
@@ -405,12 +337,16 @@ test.describe('travailler sur place', () => {
 
     // On avance en cherchant des yeux, comme dans n importe quel lieu.
     const invite = page.locator('.campus3d__invite');
-    await chercherUnObjetManipulable(page, invite, /Utiliser|Ouvrir/);
+    await chercherUnObjetManipulable(page, /Utiliser|Ouvrir/);
     await expect(invite).toContainText(/Utiliser|Ouvrir/);
 
     await page.keyboard.press('KeyE');
     const outil = page.getByRole('dialog', { name: /Poste|Baie|Console/ });
     await expect(outil).toBeVisible();
+    // L aide du premier passage s efface devant l outil ouvert : elle
+    // flottait par-dessus le poste et interceptait les clics destines au
+    // terminal, surtout en fenetre etroite (run CI n°69).
+    await expect(page.locator('.campus3d__tutoriel')).toBeHidden();
 
     // Le poste ouvert dans le campus est un vrai mini Linux : on attend
     // son prompt reel, puis on y tape une vraie commande.
@@ -466,7 +402,7 @@ test.describe('presence humaine', () => {
     await page.waitForTimeout(1500);
 
     const invite = page.locator('.campus3d__invite');
-    await chercherUnObjetManipulable(page, invite, /Parler a/);
+    await chercherUnObjetManipulable(page, /Parler a/);
     await expect(invite).toContainText(/Parler a/);
     await page.keyboard.press('KeyE');
 

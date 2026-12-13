@@ -226,6 +226,31 @@ describe('vie du campus', () => {
     }
   });
 
+  it('la pause de la premiere etape s applique des le depart', () => {
+    // Thomas est assis a son poste pour quarante secondes selon son
+    // itineraire. L attente initiale ne retenait que le decalage de depart :
+    // il se levait apres cinq secondes et traversait l allee d entree des
+    // Bureaux en sens inverse du visiteur, masquant l invite « Utiliser »
+    // de son poste pendant toute la fenetre d approche (runs CI n°67 a 69).
+    const vie = new NpcRuntime();
+    const depart = vie.presences().find((p) => p.id === 'npc-thomas')?.position as Vec3;
+    for (let image = 0; image < 60 * 20; image += 1) vie.avancer(1 / 60);
+    const assis = vie.presences().find((p) => p.id === 'npc-thomas');
+    expect(assis?.etat).toBe('sitting');
+    expect(assis?.position).toEqual(depart);
+    // Apres la pause, il part bien vers l espace detente.
+    let eloignement = 0;
+    for (let image = 0; image < 60 * 60; image += 1) {
+      vie.avancer(1 / 60);
+      const position = vie.presences().find((p) => p.id === 'npc-thomas')?.position as Vec3;
+      eloignement = Math.max(
+        eloignement,
+        Math.hypot(position[0] - depart[0], position[2] - depart[2]),
+      );
+    }
+    expect(eloignement).toBeGreaterThan(3);
+  });
+
   it('une conversation suspend le deplacement', () => {
     const vie = new NpcRuntime();
     const mobile = npcs().find((personne) => (personne.itineraire?.length ?? 0) > 1);
