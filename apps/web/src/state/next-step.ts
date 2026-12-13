@@ -38,7 +38,7 @@ export function nextStep(session: AppSession, now = Date.now()): NextStep {
       titre: `Reprendre : ${titre}`,
       raison:
         total > 0
-          ? `Vous en etes a ${faits} objectif${faits > 1 ? 's' : ''} sur ${total}.`
+          ? `Vous en êtes à ${faits} objectif${faits > 1 ? 's' : ''} sur ${total}.`
           : 'Une intervention est ouverte et vous attend.',
       action: 'Reprendre',
       executer: () => 'mission',
@@ -53,12 +53,12 @@ export function nextStep(session: AppSession, now = Date.now()): NextStep {
   );
   if (dues.length > 0) {
     return {
-      titre: `Reviser ${dues.length} notion${dues.length > 1 ? 's' : ''}`,
+      titre: `Réviser ${dues.length} notion${dues.length > 1 ? 's' : ''}`,
       raison:
         dues.length > 1
-          ? 'Ces notions arrivent a echeance de revision : les revoir maintenant coute quelques minutes.'
-          : 'Cette notion arrive a echeance de revision : la revoir maintenant coute quelques minutes.',
-      action: 'Ouvrir la revision',
+          ? 'Ces notions arrivent à échéance de révision : les revoir maintenant coûte quelques minutes.'
+          : 'Cette notion arrive à échéance de révision : la revoir maintenant coûte quelques minutes.',
+      action: 'Ouvrir la révision',
       executer: () => 'revision',
       ton: 'revision',
     };
@@ -76,8 +76,8 @@ export function nextStep(session: AppSession, now = Date.now()): NextStep {
     return {
       titre: dejaTentee ? `Reprendre : ${titre}` : `Commencer : ${titre}`,
       raison: dejaTentee
-        ? 'Vous avez deja ouvert cette intervention sans la terminer.'
-        : 'C est la prochaine intervention pour laquelle vous avez les prerequis.',
+        ? 'Vous avez déjà ouvert cette intervention sans la terminer.'
+        : 'C’est la prochaine intervention pour laquelle vous avez les prérequis.',
       action: dejaTentee ? 'Reprendre' : 'Commencer',
       executer: (courante) => {
         courante.startMission(suivante.id);
@@ -91,8 +91,8 @@ export function nextStep(session: AppSession, now = Date.now()): NextStep {
     titre: 'Ouvrir le laboratoire libre',
     raison:
       session.missions.length === 0
-        ? 'Aucun cours n est installe dans cette version : le laboratoire reste le moyen de manipuler une vraie infrastructure.'
-        : 'Toutes les interventions disponibles sont terminees. Le laboratoire permet de construire, casser et observer sans objectif impose.',
+        ? 'Aucun cours n’est installé dans cette version : le laboratoire reste le moyen de manipuler une vraie infrastructure.'
+        : 'Toutes les interventions disponibles sont terminées. Le laboratoire permet de construire, casser et observer sans objectif imposé.',
     action: 'Ouvrir le laboratoire',
     executer: (courante) => {
       if (courante.world === undefined) courante.startFreeLab();

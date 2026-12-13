@@ -72,6 +72,12 @@ export const zMissionRecord = z.object({
   lastScore: zMissionScore.optional(),
   completed: z.boolean().default(false),
   lastPlayedAt: z.number().int().nonnegative(),
+  /**
+   * Identifiant de la derniere tentative deja comptabilisee dans la
+   * progression. Sans lui, rouvrir l ecran de mission re-creditait XP,
+   * maitrise et badges a chaque remontage (farm d XP, audit 2026-12-13).
+   */
+  lastCountedAttempt: z.string().optional(),
 });
 
 export const zPlayerProgress = z.object({

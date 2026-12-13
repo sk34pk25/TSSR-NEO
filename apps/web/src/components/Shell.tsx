@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Logo } from './Logo.tsx';
 import { applyUpdate, onUpdateAvailable } from '../state/pwa.ts';
 import {
@@ -30,9 +30,9 @@ import {
  * faire maintenant, qu est-ce que j apprends, et ou est-ce que je travaille.
  */
 const NAV: { name: RouteName; label: string; hint: string }[] = [
-  { name: 'accueil', label: 'Accueil', hint: 'ce qu il y a a faire maintenant' },
-  { name: 'parcours', label: 'Parcours', hint: 'ce que vous apprenez, et ou vous en etes' },
-  { name: 'campus', label: 'NEO Systems', hint: 'les locaux, les equipements, les gens' },
+  { name: 'accueil', label: 'Accueil', hint: 'ce qu’il y a à faire maintenant' },
+  { name: 'parcours', label: 'Parcours', hint: 'ce que vous apprenez, et où vous en êtes' },
+  { name: 'campus', label: 'NEO Systems', hint: 'les locaux, les équipements, les gens' },
 ];
 
 export interface CommandEntry {
@@ -45,27 +45,69 @@ export interface CommandEntry {
 /** Centre de commande global, ouvert par Ctrl+K. */
 function CommandCenter({
   entries,
+  rechercherFiches,
   onClose,
 }: {
   entries: CommandEntry[];
+  /** Recherche tolerante aux fautes dans les fiches (B5). */
+  rechercherFiches: (query: string) => CommandEntry[];
   onClose: () => void;
 }): JSX.Element {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const boiteRef = useRef<HTMLDivElement>(null);
 
   const filtered = useMemo(() => {
-    const normalized = query.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+    const normalized = query.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     if (normalized === '') return entries;
-    return entries.filter((entry) =>
+    const directes = entries.filter((entry) =>
       `${entry.label} ${entry.hint}`
         .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
+        .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
         .includes(normalized),
     );
-  }, [entries, query]);
+    const fiches = rechercherFiches(query).filter(
+      (fiche) => !directes.some((entry) => entry.id === fiche.id),
+    );
+    return [...fiches, ...directes];
+  }, [entries, query, rechercherFiches]);
 
   useEffect(() => setActive(0), [query]);
+
+  /*
+   * Dialogue modal : Echap ferme partout, Tab reste dans la boite, et le
+   * focus revient a l element qui l a ouvert (modele de l onboarding).
+   */
+  useEffect(() => {
+    const precedent = document.activeElement as HTMLElement | null;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const focusables = boiteRef.current?.querySelectorAll<HTMLElement>(
+        'input, button:not([disabled])',
+      );
+      if (!focusables || focusables.length === 0) return;
+      const premier = focusables[0] as HTMLElement;
+      const dernier = focusables[focusables.length - 1] as HTMLElement;
+      if (event.shiftKey && document.activeElement === premier) {
+        event.preventDefault();
+        dernier.focus();
+      } else if (!event.shiftKey && document.activeElement === dernier) {
+        event.preventDefault();
+        premier.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      precedent?.focus?.();
+    };
+  }, [onClose]);
 
   return (
     <div
@@ -75,12 +117,16 @@ function CommandCenter({
       aria-label="Centre de commande"
       onClick={onClose}
     >
-      <div className="command-center__box" onClick={(event) => event.stopPropagation()}>
+      <div
+        className="command-center__box"
+        ref={boiteRef}
+        onClick={(event) => event.stopPropagation()}
+      >
         <input
           className="command-center__input"
           autoFocus
           value={query}
-          placeholder="Rechercher une action, un cours, un ecran..."
+          placeholder="Rechercher une action, un cours, une fiche, un écran…"
           aria-label="Rechercher une action"
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -105,7 +151,7 @@ function CommandCenter({
         />
         <ul className="command-center__list">
           {filtered.length === 0 ? (
-            <li className="command-center__item neo-muted">Aucun resultat</li>
+            <li className="command-center__item neo-muted">Aucun résultat</li>
           ) : (
             filtered.map((entry, index) => (
               <li key={entry.id}>
@@ -202,14 +248,8 @@ export function AppShell({ children, variant = 'page' }: AppShellProps): JSX.Ele
      */
     items.push(
       {
-        id: 'nav-parcours',
-        label: 'Mon parcours',
-        hint: 'apprendre',
-        run: () => navigate('parcours'),
-      },
-      {
         id: 'nav-reviser',
-        label: 'Session de revision',
+        label: 'Session de révision',
         hint: 'apprendre',
         run: () => navigate('revision'),
       },
@@ -221,7 +261,7 @@ export function AppShell({ children, variant = 'page' }: AppShellProps): JSX.Ele
       },
       {
         id: 'nav-reglages',
-        label: 'Ouvrir les reglages',
+        label: 'Ouvrir les réglages',
         hint: 'navigation',
         run: () => navigate('reglages'),
       },
@@ -246,18 +286,54 @@ export function AppShell({ children, variant = 'page' }: AppShellProps): JSX.Ele
       { id: 'nav-tickets', label: 'Tickets', hint: 'navigation', run: () => navigate('tickets') },
       {
         id: 'nav-postes',
-        label: 'Postes du campus (Linux reel)',
+        label: 'Postes du campus (Linux réel)',
         hint: 'pratiquer',
         run: () => navigate('postes'),
       },
     );
+    for (const cours of session.courses) {
+      const titre = typeof cours.title === 'string' ? cours.title : cours.id;
+      items.push({
+        id: `cours-${cours.id}`,
+        label: `Cours : ${titre}`,
+        hint: 'parcours',
+        run: () => navigate('parcours'),
+      });
+    }
+    for (const fiche of session.library.all()) {
+      const titre = typeof fiche.title === 'string' ? fiche.title : fiche.id;
+      items.push({
+        id: `fiche-${fiche.id}`,
+        label: `Fiche : ${titre}`,
+        hint: 'fiche de référence',
+        run: () => navigate('parcours', fiche.id),
+      });
+    }
+    items.push({
+      id: 'nav-a-propos',
+      label: 'À propos',
+      hint: 'navigation',
+      run: () => navigate('a-propos'),
+    });
     for (const mission of session.missions) {
       const title = typeof mission.title === 'string' ? mission.title : mission.id;
       items.push({
         id: `mission-${mission.id}`,
-        label: `Demarrer : ${title}`,
+        label: `Démarrer : ${title}`,
         hint: 'mission',
         run: () => {
+          /*
+           * Demarrer ecrase la tentative en cours : jamais sans confirmation
+           * explicite (audit 2026-12-13, point 3).
+           */
+          if (
+            session.tentativeEnCours() &&
+            !window.confirm(
+              'Une mission est en cours. La démarrer à nouveau abandonnera la tentative actuelle. Continuer ?',
+            )
+          ) {
+            return;
+          }
           session.startMission(mission.id);
           navigate('mission');
         },
@@ -266,10 +342,10 @@ export function AppShell({ children, variant = 'page' }: AppShellProps): JSX.Ele
     if (session.world) {
       items.push({
         id: 'snapshot',
-        label: 'Prendre un instantane de la situation',
+        label: 'Prendre un instantané de la situation',
         hint: 'session',
         run: () =>
-          void session.takeSnapshot(`Instantane ${new Date().toLocaleTimeString('fr-FR')}`),
+          void session.takeSnapshot(`Instantané ${new Date().toLocaleTimeString('fr-FR')}`),
       });
     }
     return items;
@@ -277,9 +353,17 @@ export function AppShell({ children, variant = 'page' }: AppShellProps): JSX.Ele
 
   return (
     <div className="shell">
-      <a className="neo-skip-link" href="#contenu">
+      {/*
+       * Bouton, pas lien #contenu : le fragment sert au routage, l ecraser
+       * renvoyait a l accueil depuis tout autre ecran.
+       */}
+      <button
+        type="button"
+        className="neo-skip-link"
+        onClick={() => document.getElementById('contenu')?.focus()}
+      >
         Aller au contenu
-      </a>
+      </button>
       <header className="shell__top">
         <a
           href="#/accueil"
@@ -322,12 +406,12 @@ export function AppShell({ children, variant = 'page' }: AppShellProps): JSX.Ele
           </kbd>
         </button>
         <a href="#/reglages" className="neo-btn neo-btn--ghost neo-btn--sm">
-          Reglages
+          Réglages
         </a>
       </header>
       {updateReady ? (
         <div className="update-bar" role="status">
-          <span>Une nouvelle version de TSSR NEO est prete.</span>
+          <span>Une nouvelle version de TSSR NEO est prête.</span>
           <button
             type="button"
             className="neo-btn neo-btn--sm neo-btn--primary"
@@ -354,7 +438,18 @@ export function AppShell({ children, variant = 'page' }: AppShellProps): JSX.Ele
         <div className={CONTENU_CLASSE[variant]}>{children}</div>
       </main>
       {commandOpen ? (
-        <CommandCenter entries={entries} onClose={() => setCommandOpen(false)} />
+        <CommandCenter
+          entries={entries}
+          rechercherFiches={(query) =>
+            session.library.search(query, { limit: 5 }).map((resultat) => ({
+              id: `fiche-${resultat.entry.id}`,
+              label: `Fiche : ${resultat.title}`,
+              hint: 'fiche de référence',
+              run: () => navigate('parcours', resultat.entry.id),
+            }))
+          }
+          onClose={() => setCommandOpen(false)}
+        />
       ) : null}
     </div>
   );

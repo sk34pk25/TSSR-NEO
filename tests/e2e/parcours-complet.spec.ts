@@ -53,14 +53,14 @@ test('un nouvel arrivant traverse toute la plateforme sans une erreur', async ({
   const aide = page.locator('.campus3d__tutoriel');
   await expect(aide).toBeVisible();
   await expect(aide).toContainText('Z');
-  await aide.getByRole('button', { name: 'J ai compris' }).click();
+  await aide.getByRole('button', { name: 'J’ai compris' }).click();
 
   // 5. Se rendre a l accueil du batiment, marcher, et parler a quelqu un.
-  await page.getByRole('button', { name: /S y rendre dans la zone Accueil$/ }).click();
+  await page.getByRole('button', { name: /S’y rendre dans la zone Accueil$/ }).click();
   await page.waitForTimeout(1800);
   const invite = page.locator('.campus3d__invite');
-  await chercherUnObjetManipulable(page, /Parler a/);
-  await expect(invite).toContainText(/Parler a/);
+  await chercherUnObjetManipulable(page, /Parler à/);
+  await expect(invite).toContainText(/Parler à/);
   await page.keyboard.press('KeyE');
   const echange = page.getByRole('dialog').first();
   await expect(echange).toBeVisible();
@@ -69,7 +69,7 @@ test('un nouvel arrivant traverse toute la plateforme sans une erreur', async ({
   // 6. Aller aux bureaux et utiliser un poste : depuis les postes Linux,
   // l ecran ouvre le vrai mini Linux du compte de la personne, plus
   // l ancien panneau de saisie simulee.
-  await page.getByRole('button', { name: /S y rendre dans la zone Bureaux$/ }).click();
+  await page.getByRole('button', { name: /S’y rendre dans la zone Bureaux$/ }).click();
   await page.waitForTimeout(1800);
   await allerDevantLePosteDeCamille(page);
   await expect(invite).toContainText(/Utiliser|Ouvrir/);
@@ -90,7 +90,7 @@ test('un nouvel arrivant traverse toute la plateforme sans une erreur', async ({
   await expect(outil).toBeHidden();
 
   // 7. Aller en salle reseau et inspecter une baie.
-  await page.getByRole('button', { name: /S y rendre dans la zone Salle reseau$/ }).click();
+  await page.getByRole('button', { name: /S’y rendre dans la zone Salle reseau$/ }).click();
   await page.waitForTimeout(1800);
   await chercherUnObjetManipulable(page, /Ouvrir/);
   await expect(invite).toContainText(/Ouvrir/);
@@ -107,7 +107,7 @@ test('un nouvel arrivant traverse toute la plateforme sans une erreur', async ({
   await expect(commandes.getByRole('button', { name: 'Changer la touche de Avancer' })).toHaveText(
     'T',
   );
-  await commandes.getByRole('button', { name: 'Reinitialiser les commandes' }).click();
+  await commandes.getByRole('button', { name: 'Réinitialiser les commandes' }).click();
   await commandes.getByRole('button', { name: 'Fermer' }).click();
 
   // 9. Revenir au campus : on n a jamais quitte la route.

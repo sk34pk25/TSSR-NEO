@@ -84,7 +84,7 @@ const KNOWN_ROUTES: RouteName[] = [
  * chemins, et le produit exposait simultanement deux modeles. Ces alias
  * ramenent vers la destination unique plutot que de dupliquer un ecran.
  */
-const ALIAS: Record<string, { name: RouteName; param?: string }> = {
+const ALIAS: Record<string, { name: RouteName }> = {
   apprendre: { name: 'parcours' },
   connaissances: { name: 'parcours' },
   progression: { name: 'parcours' },
@@ -92,11 +92,15 @@ const ALIAS: Record<string, { name: RouteName; param?: string }> = {
   fiches: { name: 'parcours' },
 };
 
-function parseHash(hash: string): Route {
+export function parseHash(hash: string): Route {
   const clean = hash.replace(/^#\/?/, '');
   const [name, param] = clean.split('/');
   const alias = name === undefined ? undefined : ALIAS[name];
-  if (alias) return { name: alias.name, param: alias.param };
+  /*
+   * Le parametre suit l alias : #/connaissances/kb-vlan arrive sur le
+   * parcours avec la fiche demandee, au lieu de la perdre en route (B3).
+   */
+  if (alias) return { name: alias.name, param: param === '' ? undefined : param };
   const resolved = KNOWN_ROUTES.includes(name as RouteName) ? (name as RouteName) : 'accueil';
   return { name: resolved, param: param === '' ? undefined : param };
 }

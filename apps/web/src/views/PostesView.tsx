@@ -31,6 +31,7 @@ export function PostesView(): JSX.Element {
         <PosteLinux
           key={ouvertId}
           posteIdInitial={ouvertId}
+          libelleRetour="Retour à la liste des postes"
           onFermer={() => {
             setOuvertId(undefined);
             navigate('postes');
@@ -46,8 +47,8 @@ export function PostesView(): JSX.Element {
         <h1 style={{ marginBottom: 4 }}>Postes du campus</h1>
         <p className="neo-muted" style={{ margin: 0 }}>
           Chaque poste, portable ou fixe, ouvre un vrai mini Linux avec le compte de la personne,
-          ses fichiers et le reseau du campus. Un seul Linux partage : le premier poste telecharge
-          environ 5,8 Mo, les suivants basculent de compte sans redemarrer.
+          ses fichiers et le réseau du campus. Un seul Linux partagé : le premier poste télécharge
+          environ 2,5 Mo, les suivants basculent de compte sans redémarrer.
         </p>
       </div>
       <div
@@ -73,7 +74,7 @@ export function PostesView(): JSX.Element {
                 {etat.panne ? (
                   <span style={{ color: 'var(--neo-danger)' }}>Panne : {etat.panne}</span>
                 ) : (
-                  <span>Connecte{etat.ip ? ` · ${etat.ip}` : ' · adresse par DHCP'}</span>
+                  <span>Connecté{etat.ip ? ` · ${etat.ip}` : ' · adresse par DHCP'}</span>
                 )}
               </p>
               <p style={{ fontSize: 'var(--neo-fs-sm)' }}>{poste.description}</p>

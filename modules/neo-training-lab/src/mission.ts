@@ -1,35 +1,35 @@
 import type { MissionDefinition } from '@tssr/contracts';
 
 /**
- * Mission de demonstration du Training Lab.
- * Plusieurs strategies sont acceptees : corriger le VLAN du port depuis la console
- * du commutateur, ou rebrancher le poste sur un port deja dans le bon VLAN.
+ * Mission de démonstration du Training Lab.
+ * Plusieurs stratégies sont acceptées : corriger le VLAN du port depuis la console
+ * du commutateur, ou rebrancher le poste sur un port déjà dans le bon VLAN.
  */
 export const missionPosteSansReseau: MissionDefinition = {
   schemaVersion: 1,
   id: 'tl-poste-sans-reseau',
   moduleId: 'neo-training-lab',
   version: '1.0.0',
-  title: 'Le poste de Camille n a plus de reseau',
+  title: 'Le poste de Camille n’a plus de réseau',
   summary:
-    'Un poste bureautique ne recupere plus d adresse et n accede plus aux partages. Diagnostiquer et retablir le service.',
+    'Un poste bureautique ne récupère plus d’adresse et n accède plus aux partages. Diagnostiquer et rétablir le service.',
   estimatedMinutes: 20,
   difficulty: 'standard',
   competencies: ['net-vlan-access', 'net-dhcp', 'sup-diagnostic', 'itsm-documentation'],
   prerequisites: [],
   briefing:
-    'Camille Renard, du service comptabilite, n a plus acces au reseau depuis ce matin. ' +
-    'Son poste a ete deplace pendant les travaux. Ses collegues du meme bureau ne rencontrent aucun probleme. ' +
-    'Diagnostiquez la panne, retablissez le service et documentez le ticket INC-2041.',
+    'Camille Renard, du service comptabilité, n’a plus accès au réseau depuis ce matin. ' +
+    'Son poste a été déplacé pendant les travaux. Ses collègues du même bureau ne rencontrent aucun problème. ' +
+    'Diagnostiquez la panne, rétablissez le service et documentez le ticket INC-2041.',
   scenarioId: 'neo-training-lab-site',
   ticketIds: ['inc-2041'],
   npcIds: ['npc-camille', 'npc-yanis'],
   objectives: [
     {
       id: 'obj-lease',
-      label: 'Le poste obtient une adresse du reseau bureautique',
+      label: 'Le poste obtient une adresse du réseau bureautique',
       description:
-        'Le poste doit recuperer un bail DHCP dans le sous-reseau des bureaux, pas une adresse d auto-configuration.',
+        'Le poste doit récupérer un bail DHCP dans le sous-réseau des bureaux, pas une adresse d’auto-configuration.',
       optional: false,
       hidden: false,
       check: {
@@ -44,7 +44,7 @@ export const missionPosteSansReseau: MissionDefinition = {
     },
     {
       id: 'obj-ping-serveur',
-      label: 'Le poste joint le serveur d infrastructure',
+      label: 'Le poste joint le serveur d’infrastructure',
       optional: false,
       hidden: false,
       check: { type: 'ping-reachable', from: 'pc-camille', to: '10.20.20.10', expect: true },
@@ -54,7 +54,7 @@ export const missionPosteSansReseau: MissionDefinition = {
     },
     {
       id: 'obj-dns',
-      label: 'La resolution de noms fonctionne depuis le poste',
+      label: 'La résolution de noms fonctionne depuis le poste',
       optional: false,
       hidden: false,
       check: {
@@ -70,9 +70,9 @@ export const missionPosteSansReseau: MissionDefinition = {
     },
     {
       id: 'obj-ticket',
-      label: 'Le ticket est resolu et documente',
+      label: 'Le ticket est résolu et documenté',
       description:
-        'La resolution doit expliquer la cause reelle, pas seulement le retour a la normale.',
+        'La résolution doit expliquer la cause réelle, pas seulement le retour à la normale.',
       optional: false,
       hidden: false,
       check: {
@@ -93,9 +93,9 @@ export const missionPosteSansReseau: MissionDefinition = {
     },
     {
       id: 'obj-no-collateral',
-      label: 'Aucun degat collateral sur le serveur',
+      label: 'Aucun dégât collatéral sur le serveur',
       description:
-        'Le serveur d infrastructure ne doit pas avoir ete modifie pour resoudre un probleme de poste.',
+        'Le serveur d’infrastructure ne doit pas avoir ete modifié pour résoudre un problème de poste.',
       optional: false,
       hidden: false,
       check: { type: 'unchanged', scope: 'node', targetId: 'srv-neo' },
@@ -105,7 +105,7 @@ export const missionPosteSansReseau: MissionDefinition = {
     },
     {
       id: 'obj-verification',
-      label: 'Le retablissement a ete verifie depuis le poste',
+      label: 'Le rétablissement a été vérifié depuis le poste',
       optional: true,
       hidden: false,
       check: {
@@ -136,7 +136,7 @@ export const missionPosteSansReseau: MissionDefinition = {
     {
       id: 'hint-1',
       level: 1,
-      text: 'Les collegues du meme bureau fonctionnent normalement. Qu est-ce qui differe entre leur poste et celui de Camille ?',
+      text: 'Les collègues du même bureau fonctionnent normalement. Qu est-ce qui differe entre leur poste et celui de Camille ?',
       autonomyCost: 0.05,
     },
     {
@@ -154,7 +154,7 @@ export const missionPosteSansReseau: MissionDefinition = {
     {
       id: 'hint-3',
       level: 3,
-      text: 'Depuis la console de sw-lab, comparez la configuration du port de Camille (Gi0/2) avec celle d un poste qui fonctionne (Gi0/1) : "show vlan brief".',
+      text: 'Depuis la console de sw-lab, comparez la configuration du port de Camille (Gi0/2) avec celle d’un poste qui fonctionne (Gi0/1) : "show vlan brief".',
       autonomyCost: 0.2,
     },
     {
@@ -167,7 +167,7 @@ export const missionPosteSansReseau: MissionDefinition = {
   dynamicEvents: [
     {
       id: 'evt-camille-relance',
-      label: 'Camille demande ou en est l intervention',
+      label: 'Camille demande ou en’est l intervention',
       trigger: { kind: 'after-ms', ms: 600000 },
       once: true,
       effects: [
@@ -186,16 +186,16 @@ export const missionPosteSansReseau: MissionDefinition = {
   failureConditions: [
     {
       id: 'fail-serveur-hs',
-      label: 'Le serveur d infrastructure a ete rendu injoignable pendant l intervention',
+      label: 'Le serveur d’infrastructure a été rendu injoignable pendant l intervention',
       when: { type: 'ping-reachable', from: 'pc-tech', to: '10.20.20.10', expect: false },
     },
   ],
   debrief: {
     keyPoints: [
       'Une demande DHCP est une diffusion de couche 2 : elle reste confinee au VLAN du port.',
-      'Une adresse en 169.254.x.x indique une auto-configuration, donc une absence de reponse DHCP.',
+      'Une adresse en 169.254.x.x indique une auto-configuration, donc une absence de réponse DHCP.',
       'Comparer un poste en panne avec un poste identique qui fonctionne oriente vite le diagnostic.',
-      'Un ticket resolu sans cause racine documentee ne previent pas la recidive.',
+      'Un ticket résolu sans cause racine documentée ne previent pas la recidive.',
     ],
     alternatives: [
       {
@@ -208,11 +208,11 @@ export const missionPosteSansReseau: MissionDefinition = {
       },
       {
         id: 'alt-repatch',
-        label: 'Rebrancher le poste sur un autre port deja dans le bon VLAN',
+        label: 'Rebrancher le poste sur un autre port déjà dans le bon VLAN',
         worksTechnically: true,
         professionallySound: false,
         explanation:
-          'Retablit le service mais laisse un port mal configure dans la baie : la panne reviendra au prochain deplacement.',
+          'Retablit le service mais laisse un port mal configuré dans la baie : la panne reviendra au prochain deplacement.',
       },
       {
         id: 'alt-static',
@@ -225,5 +225,5 @@ export const missionPosteSansReseau: MissionDefinition = {
     ],
     knowledgeEntryIds: ['kb-vlan', 'kb-dhcp', 'kb-apipa', 'kb-methode-diagnostic'],
   },
-  tags: ['reseau', 'vlan', 'dhcp', 'support'],
+  tags: ['réseau', 'vlan', 'dhcp', 'support'],
 };

@@ -16,7 +16,7 @@ export function AppareilRequis(): JSX.Element {
     <div className="appareil-requis">
       <div className="appareil-requis__carte">
         <Logo size={44} withWordmark={false} />
-        <h1>TSSR NEO necessite actuellement un ordinateur</h1>
+        <h1>TSSR NEO nécessite actuellement un ordinateur</h1>
         <p>
           Pour profiter des laboratoires, du campus 3D et des outils techniques, ouvrez cette
           plateforme sur un PC ou un Mac equipe d un clavier et d une souris.

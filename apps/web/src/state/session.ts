@@ -15,7 +15,12 @@ import {
   sealSave,
   type StorageAdapter,
 } from '@tssr/storage';
-import { applyMissionResult, createProfile, suggestDifficulty } from '@tssr/progression';
+import {
+  applyMissionResult,
+  applyReviewResult,
+  createProfile,
+  suggestDifficulty,
+} from '@tssr/progression';
 import { KnowledgeLibrary } from '@tssr/knowledge';
 import { MissionRunner, ScenarioRegistry, applyVariant, pickVariant } from '@tssr/mission-engine';
 import { SimulationWorld } from '@tssr/sim-world';
@@ -114,6 +119,22 @@ export class AppSession {
   syncState: SyncState = { status: 'idle', pending: 0, revision: 0 };
   snapshots: Snapshot[] = [];
   lastSavedAt: number | undefined;
+  /**
+   * Presence reelle dans le campus, rapportee par la vue 3D. Elle etait
+   * toujours sauvegardee au hall d entree : « reprendre exactement ou vous
+   * en etiez » etait faux (B9).
+   */
+  presence: SaveState['presence'] = {
+    area: 'lobby',
+    position: [0, 0, 0],
+    rotationY: 0,
+    cameraMode: 'third-person',
+  };
+  private autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Derniere cloture comptabilisee, pour reafficher le debrief sans re-crediter. */
+  private derniereCloture:
+    | { attemptId: string; result: ReturnType<typeof applyMissionResult> }
+    | undefined;
 
   constructor() {
     this.registry.register(trainingLabScenario);
@@ -275,7 +296,11 @@ export class AppSession {
     const root = document.documentElement;
     const scale = { s: 0.9, m: 1, l: 1.15, xl: 1.3 }[prefs.accessibility.textSize];
     root.style.setProperty('--neo-text-scale', String(scale));
-    root.style.setProperty('zoom', String(prefs.accessibility.uiScale));
+    /*
+     * Echelle d interface sans la propriete non standard `zoom` : elle
+     * multiplie l echelle de texte, que tout le CSS consomme deja.
+     */
+    root.style.fontSize = `${Math.round(16 * prefs.accessibility.uiScale)}px`;
     root.dataset.contrast = prefs.accessibility.contrast;
     root.dataset.colorblind = prefs.accessibility.colorBlindMode;
     root.dataset.reduceMotion = String(
@@ -296,6 +321,12 @@ export class AppSession {
     await this.saveManager.saveProgress(this.progress);
     this.nova?.setProgress(this.progress);
     this.notify();
+  }
+
+  /** Une tentative de mission est-elle en cours (et donc ecrasable) ? */
+  tentativeEnCours(): boolean {
+    const statut = this.runner?.state.status;
+    return statut === 'active' || statut === 'briefing';
   }
 
   mission(id: string): MissionDefinition | undefined {
@@ -367,7 +398,25 @@ export class AppSession {
     if (this.runner && this.runner.state.status === 'active') this.runner.tick();
     this.world?.monitoring.runAll();
     this.notify();
-    void this.autosave();
+    this.planifierAutosave();
+  }
+
+  /**
+   * Autosave debouncee (B10) : chaque commande de terminal declenchait une
+   * ecriture IndexedDB complete. On ecrit 2,5 s apres la derniere action ;
+   * les moments cles (cloture, fermeture de page) sauvegardent immediatement.
+   */
+  private planifierAutosave(): void {
+    if (this.autosaveTimer !== undefined) clearTimeout(this.autosaveTimer);
+    this.autosaveTimer = setTimeout(() => {
+      this.autosaveTimer = undefined;
+      void this.autosave();
+    }, 2500);
+  }
+
+  /** Presence campus rapportee par la vue 3D, sans re-rendu global. */
+  majPresence(presence: SaveState['presence']): void {
+    this.presence = presence;
   }
 
   advanceTime(minutes: number): void {
@@ -389,11 +438,15 @@ export class AppSession {
       world: world.snapshotState(),
       ...(this.runner === undefined ? {} : { mission: structuredClone(this.runner.state) }),
       eventLog: world.bus.toLog(),
-      presence: { area: 'lobby', position: [0, 0, 0], rotationY: 0, cameraMode: 'third-person' },
+      presence: structuredClone(this.presence),
     });
   }
 
   async autosave(): Promise<void> {
+    if (this.autosaveTimer !== undefined) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveTimer = undefined;
+    }
     const save = this.buildSave('autosave');
     if (!save) return;
     await this.saveManager.write(save);
@@ -448,6 +501,7 @@ export class AppSession {
       progress: this.progress,
       verbosity: this.progress.preferences.novaVerbosity,
     });
+    this.presence = structuredClone(save.presence);
     this.recovery = undefined;
     this.notify();
   }
@@ -470,12 +524,35 @@ export class AppSession {
   async completeMission(): Promise<ReturnType<typeof applyMissionResult> | undefined> {
     const runner = this.runner;
     if (!runner) return undefined;
+    const attemptId = `${runner.definition.id}:${runner.state.seed}:${runner.state.startedAt}`;
+    if (this.derniereCloture?.attemptId === attemptId) return this.derniereCloture.result;
     const score = runner.score();
-    const result = applyMissionResult(this.progress, runner.definition, score);
+    const result = applyMissionResult(
+      this.progress,
+      runner.definition,
+      score,
+      Date.now(),
+      attemptId,
+    );
+    this.derniereCloture = { attemptId, result };
     this.progress = result.progress;
     await this.saveManager.saveProgress(this.progress);
     await this.sync.recordProgress(this.progress);
     void this.sync.flush();
+    this.nova?.setProgress(this.progress);
+    this.notify();
+    void this.autosave();
+    return result;
+  }
+
+  /** Enregistre une reponse de revision (maitrise + echeance persistees). */
+  async recordReviewAnswer(
+    competencyId: string,
+    correct: boolean,
+  ): Promise<ReturnType<typeof applyReviewResult>> {
+    const result = applyReviewResult(this.progress, competencyId, correct);
+    this.progress = result.progress;
+    await this.saveManager.saveProgress(this.progress);
     this.nova?.setProgress(this.progress);
     this.notify();
     return result;
@@ -496,12 +573,21 @@ export class AppSession {
     const result = this.saveManager.importExport(parsed);
     if (!result.ok) return { ok: false, message: result.reason };
     this.progress = result.value.progress;
+    /*
+     * Le profil importe remplace l ancien : le monde et la mission en cours
+     * appartenaient a l ancien profil, ils ne doivent pas survivre a
+     * l import en silence.
+     */
+    this.world = undefined;
+    this.runner = undefined;
+    this.nova = undefined;
+    this.derniereCloture = undefined;
     await this.saveManager.saveProgress(this.progress);
     for (const snapshot of result.value.snapshots) await this.saveManager.takeSnapshot(snapshot);
     this.snapshots = await this.saveManager.listSnapshots();
     this.applyPreferences();
     this.notify();
-    return { ok: true, message: 'Progression importee.' };
+    return { ok: true, message: 'Progression importée.' };
   }
 
   async storageReport() {

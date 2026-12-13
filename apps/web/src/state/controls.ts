@@ -32,29 +32,36 @@ export interface DescriptionAction {
 export const ACTIONS: readonly DescriptionAction[] = [
   { action: 'avancer', libelle: 'Avancer', famille: 'deplacement' },
   { action: 'reculer', libelle: 'Reculer', famille: 'deplacement' },
-  { action: 'gauche', libelle: 'Pas a gauche', famille: 'deplacement' },
-  { action: 'droite', libelle: 'Pas a droite', famille: 'deplacement' },
+  { action: 'gauche', libelle: 'Pas à gauche', famille: 'deplacement' },
+  { action: 'droite', libelle: 'Pas à droite', famille: 'deplacement' },
   { action: 'courir', libelle: 'Marcher plus vite', famille: 'deplacement' },
-  { action: 'tournerGauche', libelle: 'Tourner a gauche', famille: 'regard' },
-  { action: 'tournerDroite', libelle: 'Tourner a droite', famille: 'regard' },
+  { action: 'tournerGauche', libelle: 'Tourner à gauche', famille: 'regard' },
+  { action: 'tournerDroite', libelle: 'Tourner à droite', famille: 'regard' },
   { action: 'regarderHaut', libelle: 'Regarder vers le haut', famille: 'regard' },
   { action: 'regarderBas', libelle: 'Regarder vers le bas', famille: 'regard' },
-  { action: 'interagir', libelle: 'Utiliser ce qu on a devant soi', famille: 'action' },
+  { action: 'interagir', libelle: 'Utiliser ce qu’on a devant soi', famille: 'action' },
   { action: 'commandes', libelle: 'Afficher les commandes', famille: 'action' },
 ];
 
 export type Bindings = Record<ActionCampus, string>;
 
+export type Disposition = 'azerty' | 'qwerty';
+
 /**
- * Disposition francaise.
+ * Dispositions, en codes physiques (`KeyboardEvent.code`).
  *
- * Z Q S D, et non W A S D : melanger les deux logiques donnait un clavier ou
- * la moitie des touches tombaient sous des doigts differents selon la machine.
+ * Le code nomme la position, pas la lettre gravee : la touche « Z » d un
+ * clavier AZERTY est en position `KeyW`, et sa touche « Q » en position
+ * `KeyA`. L ancien preset AZERTY (`KeyZ`/`KeyQ`) visait donc les touches
+ * gravees W et A ; le deplacement ne marchait que parce que le moteur
+ * acceptait en dur les deux positions, ce qui rendait aussi le remappage
+ * inoperant. ZQSD en AZERTY et WASD en QWERTY occupent les memes
+ * positions physiques : seuls les noms affiches changent.
  */
 export const PRESET_AZERTY: Bindings = {
-  avancer: 'KeyZ',
+  avancer: 'KeyW',
   reculer: 'KeyS',
-  gauche: 'KeyQ',
+  gauche: 'KeyA',
   droite: 'KeyD',
   tournerGauche: 'ArrowLeft',
   tournerDroite: 'ArrowRight',
@@ -65,11 +72,7 @@ export const PRESET_AZERTY: Bindings = {
   commandes: 'F1',
 };
 
-export const PRESET_QWERTY: Bindings = {
-  ...PRESET_AZERTY,
-  avancer: 'KeyW',
-  gauche: 'KeyA',
-};
+export const PRESET_QWERTY: Bindings = { ...PRESET_AZERTY };
 
 export const PRESETS: Record<'azerty' | 'qwerty', Bindings> = {
   azerty: PRESET_AZERTY,
@@ -82,15 +85,26 @@ export const PRESETS: Record<'azerty' | 'qwerty', Bindings> = {
  * Le code physique ne dit rien a personne : `KeyZ` doit s afficher « Z », et
  * `ArrowLeft` « Fleche gauche ».
  */
-export function nomDeTouche(code: string): string {
+const LETTRES_AZERTY: Record<string, string> = {
+  KeyW: 'Z',
+  KeyA: 'Q',
+  KeyQ: 'A',
+  KeyZ: 'W',
+  Semicolon: 'M',
+};
+
+export function nomDeTouche(code: string, disposition: Disposition = 'azerty'): string {
+  if (disposition === 'azerty' && LETTRES_AZERTY[code] !== undefined) {
+    return LETTRES_AZERTY[code] as string;
+  }
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);
-  if (code.startsWith('Numpad')) return `Pave ${code.slice(6)}`;
+  if (code.startsWith('Numpad')) return `Pavé ${code.slice(6)}`;
   const noms: Record<string, string> = {
-    ArrowLeft: 'Fleche gauche',
-    ArrowRight: 'Fleche droite',
-    ArrowUp: 'Fleche haut',
-    ArrowDown: 'Fleche bas',
+    ArrowLeft: 'Flèche gauche',
+    ArrowRight: 'Flèche droite',
+    ArrowUp: 'Flèche haut',
+    ArrowDown: 'Flèche bas',
     ShiftLeft: 'Maj gauche',
     ShiftRight: 'Maj droite',
     ControlLeft: 'Ctrl gauche',
@@ -98,12 +112,18 @@ export function nomDeTouche(code: string): string {
     AltLeft: 'Alt',
     AltRight: 'Alt Gr',
     Space: 'Espace',
-    Escape: 'Echap',
+    Escape: 'Échap',
     Tab: 'Tab',
-    Enter: 'Entree',
-    Backquote: 'Carre',
+    Enter: 'Entrée',
+    Backquote: '²',
   };
   return noms[code] ?? code;
+}
+
+/** Disposition choisie, stockee avec les touches sous une cle reservee. */
+export function dispositionDe(preferences: Preferences): Disposition {
+  const stockees = preferences.keybindings as Record<string, string>;
+  return stockees['__disposition'] === 'qwerty' ? 'qwerty' : 'azerty';
 }
 
 /** Action deja associee a une touche, pour signaler un conflit. */
@@ -131,6 +151,14 @@ export function bindingsDe(preferences: Preferences): Bindings {
   for (const action of Object.keys(base) as ActionCampus[]) {
     const code = stockees[action];
     if (typeof code === 'string' && toucheAcceptable(code)) base[action] = code;
+  }
+  /*
+   * Migration de l ancien preset AZERTY errone (KeyZ/KeyQ, touches gravees
+   * W/A) vers les positions physiques des touches Z/Q.
+   */
+  if (base.avancer === 'KeyZ' && base.gauche === 'KeyQ') {
+    base.avancer = 'KeyW';
+    base.gauche = 'KeyA';
   }
   return base;
 }

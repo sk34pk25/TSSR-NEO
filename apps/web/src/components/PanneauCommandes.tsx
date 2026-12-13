@@ -3,17 +3,19 @@ import {
   ACTIONS,
   bindingsDe,
   conflit,
+  dispositionDe,
   nomDeTouche,
   PRESETS,
   toucheAcceptable,
   type ActionCampus,
   type Bindings,
+  type Disposition,
 } from '../state/controls.ts';
 import { Drawer } from '../ui/index.tsx';
 import { useSession } from '../state/hooks.ts';
 
 const FAMILLES: { cle: 'deplacement' | 'regard' | 'action'; titre: string }[] = [
-  { cle: 'deplacement', titre: 'Se deplacer' },
+  { cle: 'deplacement', titre: 'Se déplacer' },
   { cle: 'regard', titre: 'Regarder' },
   { cle: 'action', titre: 'Agir' },
 ];
@@ -29,14 +31,20 @@ const FAMILLES: { cle: 'deplacement' | 'regard' | 'action'; titre: string }[] = 
 export function PanneauCommandes({ onFermer }: { onFermer: () => void }): JSX.Element {
   const session = useSession();
   const bindings = bindingsDe(session.progress.preferences);
+  const disposition = dispositionDe(session.progress.preferences);
   const [enEcoute, setEnEcoute] = useState<ActionCampus | undefined>(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
 
   const enregistrer = useCallback(
-    (suivantes: Bindings): void => {
-      void session.updatePreferences({ keybindings: suivantes });
+    (suivantes: Bindings, nouvelleDisposition?: Disposition): void => {
+      void session.updatePreferences({
+        keybindings: {
+          ...suivantes,
+          __disposition: nouvelleDisposition ?? disposition,
+        } as Record<string, string>,
+      });
     },
-    [session],
+    [session, disposition],
   );
 
   useEffect(() => {
@@ -50,13 +58,13 @@ export function PanneauCommandes({ onFermer }: { onFermer: () => void }): JSX.El
         return;
       }
       if (!toucheAcceptable(event.code)) {
-        setMessage(`${nomDeTouche(event.code)} est reservee au navigateur.`);
+        setMessage(`${nomDeTouche(event.code, disposition)} est réservée au navigateur.`);
         return;
       }
       const occupee = conflit(bindings, event.code, enEcoute);
       if (occupee !== undefined) {
         const libelle = ACTIONS.find((a) => a.action === occupee)?.libelle ?? occupee;
-        setMessage(`${nomDeTouche(event.code)} est deja utilisee pour « ${libelle} ».`);
+        setMessage(`${nomDeTouche(event.code, disposition)} est déjà utilisée pour « ${libelle} ».`);
         return;
       }
       enregistrer({ ...bindings, [enEcoute]: event.code });
@@ -65,35 +73,36 @@ export function PanneauCommandes({ onFermer }: { onFermer: () => void }): JSX.El
     };
     window.addEventListener('keydown', onKey, { capture: true });
     return () => window.removeEventListener('keydown', onKey, { capture: true });
-  }, [enEcoute, bindings, enregistrer]);
+  }, [enEcoute, bindings, enregistrer, disposition]);
 
   return (
     <Drawer titre="Commandes" onFermer={onFermer}>
       <p className="neo-muted" style={{ marginTop: 0 }}>
-        Cliquez une touche pour la remplacer, puis appuyez sur la nouvelle. Echap annule.
+        Cliquez une touche pour la remplacer, puis appuyez sur la nouvelle. Échap annule. Les
+        noms affichés sont ceux gravés sur un clavier {disposition.toUpperCase()}.
       </p>
 
       <div className="commandes__presets">
         <button
           type="button"
           className="neo-btn neo-btn--sm"
-          onClick={() => enregistrer(PRESETS.azerty)}
+          onClick={() => enregistrer(PRESETS.azerty, 'azerty')}
         >
-          Disposition AZERTY
+          Disposition AZERTY (ZQSD)
         </button>
         <button
           type="button"
           className="neo-btn neo-btn--sm"
-          onClick={() => enregistrer(PRESETS.qwerty)}
+          onClick={() => enregistrer(PRESETS.qwerty, 'qwerty')}
         >
-          Disposition QWERTY
+          Disposition QWERTY (WASD)
         </button>
         <button
           type="button"
           className="neo-btn neo-btn--sm neo-btn--ghost"
-          onClick={() => enregistrer(PRESETS.azerty)}
+          onClick={() => enregistrer(PRESETS.azerty, 'azerty')}
         >
-          Reinitialiser les commandes
+          Réinitialiser les commandes
         </button>
       </div>
 
@@ -125,7 +134,7 @@ export function PanneauCommandes({ onFermer }: { onFermer: () => void }): JSX.El
                 >
                   {enEcoute === action.action
                     ? 'Appuyez sur une touche'
-                    : nomDeTouche(bindings[action.action])}
+                    : nomDeTouche(bindings[action.action], disposition)}
                 </button>
               </li>
             ))}
@@ -134,8 +143,8 @@ export function PanneauCommandes({ onFermer }: { onFermer: () => void }): JSX.El
       ))}
 
       <p className="neo-dim" style={{ fontSize: 'var(--neo-fs-sm)' }}>
-        La souris fait tourner la vue lorsqu on maintient le bouton enfonce. Echap ferme un outil
-        ouvert.
+        La souris fait tourner la vue lorsqu’on maintient le bouton enfoncé. Échap ferme un outil
+        ouvert. Les flèches regardent autour, Maj fait marcher plus vite.
       </p>
     </Drawer>
   );

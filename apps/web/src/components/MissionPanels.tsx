@@ -4,7 +4,8 @@ import type { MissionRunner } from '@tssr/mission-engine';
 import type { Nova, NovaMessage } from '@tssr/nova';
 import type { SimulationWorld } from '@tssr/sim-world';
 import { Meter } from './Meter.tsx';
-import { useSimValue } from '../state/hooks.ts';
+import { Drawer } from '../ui/index.tsx';
+import { useSession, useSimValue } from '../state/hooks.ts';
 
 interface ObjectivesPanelProps {
   runner: MissionRunner;
@@ -57,7 +58,7 @@ export function ObjectivesPanel({ runner, version }: ObjectivesPanelProps): JSX.
         </div>
         {runner.state.status === 'failed' ? (
           <p className="neo-tag neo-tag--danger" style={{ marginTop: 'var(--neo-space-3)' }}>
-            Mission en echec : {runner.state.failureReason}
+            Mission en échec : {runner.state.failureReason}
           </p>
         ) : null}
       </div>
@@ -73,8 +74,10 @@ interface NovaPanelProps {
 
 /** NOVA : question d abord, pistes ensuite, solution seulement via un indice explicite. */
 export function NovaPanel({ nova, version, onAction }: NovaPanelProps): JSX.Element {
+  const session = useSession();
   const [messages, setMessages] = useState<NovaMessage[]>([]);
   const [question, setQuestion] = useState('');
+  const [ficheOuverte, setFicheOuverte] = useState<string | undefined>(undefined);
   const observations = useSimValue(version, () => nova.observations());
 
   function push(message: NovaMessage): void {
@@ -87,7 +90,7 @@ export function NovaPanel({ nova, version, onAction }: NovaPanelProps): JSX.Elem
       <div className="neo-panel__head">
         <span>NOVA</span>
         <span className="neo-dim" style={{ fontWeight: 400 }}>
-          assistant pedagogique
+          assistant pédagogique
         </span>
       </div>
       <div className="neo-panel__body neo-scroll">
@@ -98,7 +101,7 @@ export function NovaPanel({ nova, version, onAction }: NovaPanelProps): JSX.Elem
               className="neo-btn neo-btn--sm"
               onClick={() => push(nova.guidance())}
             >
-              Par ou commencer ?
+              Par où commencer ?
             </button>
             <button
               type="button"
@@ -117,8 +120,8 @@ export function NovaPanel({ nova, version, onAction }: NovaPanelProps): JSX.Elem
 
           {messages.length === 0 ? (
             <p className="neo-muted" style={{ fontSize: 'var(--neo-fs-sm)' }}>
-              Posez une question technique ou demandez une piste. Les indices consomment de l
-              autonomie : ils sont comptes dans le bilan de fin de mission.
+              Posez une question technique ou demandez une piste. Les indices consomment de
+              l’autonomie : ils sont comptés dans le bilan de fin de mission.
             </p>
           ) : null}
 
@@ -136,11 +139,21 @@ export function NovaPanel({ nova, version, onAction }: NovaPanelProps): JSX.Elem
               ) : null}
               {message.knowledgeEntryIds.length > 0 ? (
                 <div className="neo-row" style={{ marginTop: 8, gap: 6 }}>
-                  {message.knowledgeEntryIds.map((id) => (
-                    <a key={id} className="neo-tag neo-tag--accent" href={`#/connaissances/${id}`}>
-                      fiche {id}
-                    </a>
-                  ))}
+                  {message.knowledgeEntryIds.map((id) => {
+                    const fiche = session.library.entry(id);
+                    const titre =
+                      typeof fiche?.title === 'string' ? fiche.title : 'Fiche de référence';
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        className="neo-tag neo-tag--accent"
+                        onClick={() => setFicheOuverte(id)}
+                      >
+                        Fiche : {titre}
+                      </button>
+                    );
+                  })}
                 </div>
               ) : null}
             </div>
@@ -159,8 +172,8 @@ export function NovaPanel({ nova, version, onAction }: NovaPanelProps): JSX.Elem
               className="neo-input neo-grow"
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
-              placeholder="Poser une question a NOVA"
-              aria-label="Poser une question a NOVA"
+              placeholder="Poser une question à NOVA"
+              aria-label="Poser une question à NOVA"
             />
             <button type="submit" className="neo-btn neo-btn--sm">
               Envoyer
@@ -168,6 +181,29 @@ export function NovaPanel({ nova, version, onAction }: NovaPanelProps): JSX.Elem
           </form>
         </div>
       </div>
+      {ficheOuverte === undefined
+        ? null
+        : (() => {
+            const fiche = session.library.entry(ficheOuverte);
+            if (!fiche) return null;
+            const titre = typeof fiche.title === 'string' ? fiche.title : 'Fiche';
+            return (
+              <Drawer titre={titre} onFermer={() => setFicheOuverte(undefined)}>
+                <p className="parcours__texte">
+                  {typeof fiche.summary === 'string' ? fiche.summary : ''}
+                </p>
+                <div className="ui-drawer__texte">
+                  {typeof fiche.body === 'string' ? fiche.body : ''}
+                </div>
+                {fiche.command === undefined ? null : (
+                  <div className="ui-drawer__commande">
+                    <strong>Syntaxe</strong>
+                    <code className="neo-mono">{fiche.command.syntax}</code>
+                  </div>
+                )}
+              </Drawer>
+            );
+          })()}
     </div>
   );
 }
@@ -180,14 +216,22 @@ interface TicketsPanelProps {
 
 const STATUS_LABEL: Record<Ticket['status'], string> = {
   new: 'nouveau',
-  assigned: 'affecte',
+  assigned: 'affecté',
   'in-progress': 'en cours',
   'pending-user': 'attente utilisateur',
   'pending-change': 'attente changement',
-  resolved: 'resolu',
+  resolved: 'résolu',
   closed: 'clos',
-  cancelled: 'annule',
+  cancelled: 'annulé',
 };
+
+/*
+ * Seuils de l objectif de documentation : la resolution doit faire au
+ * moins 60 caracteres et la cause racine au moins 10. Le panneau autorisait
+ * 20 caracteres sans cause, puis verrouillait le ticket (soft-lock).
+ */
+export const RESOLUTION_MIN = 60;
+export const CAUSE_MIN = 10;
 
 /** Tickets relies a l etat technique : resoudre suppose avoir vraiment corrige. */
 export function TicketsPanel({ world, version, onChange }: TicketsPanelProps): JSX.Element {
@@ -242,8 +286,8 @@ export function TicketsPanel({ world, version, onChange }: TicketsPanelProps): J
               </p>
               {sla ? (
                 <p className={sla.breached ? 'neo-tag neo-tag--danger' : 'neo-tag'}>
-                  Delai : {sla.elapsedMinutes} / {sla.slaMinutes} min
-                  {sla.breached ? ' (depasse)' : ''}
+                  Délai : {sla.elapsedMinutes} / {sla.slaMinutes} min
+                  {sla.breached ? ' (dépassé)' : ''}
                 </p>
               ) : null}
 
@@ -260,7 +304,7 @@ export function TicketsPanel({ world, version, onChange }: TicketsPanelProps): J
 
               {ticket.status === 'resolved' || ticket.status === 'closed' ? (
                 <div className="neo-stack">
-                  <span className="neo-tag neo-tag--ok">Resolution enregistree</span>
+                  <span className="neo-tag neo-tag--ok">Résolution enregistrée</span>
                   <p className="neo-muted" style={{ fontSize: 'var(--neo-fs-sm)' }}>
                     {ticket.resolutionSummary}
                   </p>
@@ -269,6 +313,25 @@ export function TicketsPanel({ world, version, onChange }: TicketsPanelProps): J
                       Cause racine : {ticket.rootCause}
                     </p>
                   ) : null}
+                  {(ticket.resolutionSummary?.trim().length ?? 0) < RESOLUTION_MIN ||
+                  (ticket.rootCause?.trim().length ?? 0) < CAUSE_MIN ? (
+                    <p className="neo-tag neo-tag--warn" role="status">
+                      Documentation encore insuffisante : {RESOLUTION_MIN} caractères de résolution
+                      et une cause racine sont attendus. Rouvrez le ticket pour la compléter.
+                    </p>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="neo-btn neo-btn--sm"
+                    onClick={() => {
+                      setSummary(ticket.resolutionSummary ?? '');
+                      setRootCause(ticket.rootCause ?? '');
+                      world.itsm.reopen(ticket.id);
+                      onChange();
+                    }}
+                  >
+                    Rouvrir et compléter la résolution
+                  </button>
                 </div>
               ) : (
                 <div className="neo-stack">
@@ -296,13 +359,13 @@ export function TicketsPanel({ world, version, onChange }: TicketsPanelProps): J
                   </button>
 
                   <div className="neo-field">
-                    <label htmlFor="ticket-summary">Resolution appliquee</label>
+                    <label htmlFor="ticket-summary">Résolution appliquée</label>
                     <textarea
                       id="ticket-summary"
                       className="neo-textarea"
                       value={summary}
                       onChange={(event) => setSummary(event.target.value)}
-                      placeholder="Ce qui a ete constate, ce qui a ete fait, et la verification effectuee."
+                      placeholder="Ce qui a été constaté, ce qui a été fait, et la vérification effectuée."
                     />
                   </div>
                   <div className="neo-field">
@@ -313,28 +376,30 @@ export function TicketsPanel({ world, version, onChange }: TicketsPanelProps): J
                       value={rootCause}
                       onChange={(event) => setRootCause(event.target.value)}
                       style={{ minHeight: 60 }}
-                      placeholder="Pourquoi la panne est survenue, pour eviter la recidive."
+                      placeholder="Pourquoi la panne est survenue, pour éviter la récidive."
                     />
                   </div>
                   <button
                     type="button"
                     className="neo-btn neo-btn--primary"
-                    disabled={summary.trim().length < 20}
+                    disabled={
+                      summary.trim().length < RESOLUTION_MIN ||
+                      rootCause.trim().length < CAUSE_MIN
+                    }
                     onClick={() => {
-                      world.itsm.resolve(ticket.id, summary.trim(), rootCause.trim() || undefined);
+                      world.itsm.resolve(ticket.id, summary.trim(), rootCause.trim());
                       setSummary('');
                       setRootCause('');
                       onChange();
                     }}
                   >
-                    Marquer comme resolu
+                    Marquer comme résolu
                   </button>
-                  {summary.trim().length < 20 ? (
-                    <span className="neo-dim" style={{ fontSize: 'var(--neo-fs-xs)' }}>
-                      Une resolution exploitable demande au minimum une description du constat et de
-                      l action.
-                    </span>
-                  ) : null}
+                  <span className="neo-dim" style={{ fontSize: 'var(--neo-fs-xs)' }}>
+                    Résolution : {summary.trim().length}/{RESOLUTION_MIN} caractères minimum. Cause
+                    racine : {rootCause.trim().length}/{CAUSE_MIN} caractères minimum. Le ticket
+                    pourra être rouvert pour compléter.
+                  </span>
                 </div>
               )}
             </div>
@@ -382,7 +447,7 @@ export function MonitoringPanel({ world, version, onChange }: MonitoringPanelPro
           <thead>
             <tr>
               <th>Sonde</th>
-              <th>Etat</th>
+              <th>État</th>
               <th>Mesure</th>
             </tr>
           </thead>
@@ -394,7 +459,13 @@ export function MonitoringPanel({ world, version, onChange }: MonitoringPanelPro
                   <span
                     className={`neo-tag ${sample.ok ? 'neo-tag--ok' : sample.severity === 'critical' ? 'neo-tag--danger' : 'neo-tag--warn'}`}
                   >
-                    {sample.ok ? 'normal' : sample.severity}
+                    {sample.ok
+                      ? 'normal'
+                      : sample.severity === 'critical'
+                        ? 'critique'
+                        : sample.severity === 'warning'
+                          ? 'alerte'
+                          : sample.severity}
                   </span>
                 </td>
                 <td className="neo-mono neo-muted">{sample.message}</td>
@@ -437,8 +508,8 @@ export function MonitoringPanel({ world, version, onChange }: MonitoringPanelPro
             className="neo-muted"
             style={{ marginTop: 'var(--neo-space-3)', fontSize: 'var(--neo-fs-sm)' }}
           >
-            Plusieurs alertes partagent un equipement amont commun : cherchez une cause unique avant
-            de traiter chaque symptome separement.
+            Plusieurs alertes partagent un équipement amont commun : cherchez une cause unique
+            avant de traiter chaque symptôme séparément.
           </p>
         ) : null}
       </div>

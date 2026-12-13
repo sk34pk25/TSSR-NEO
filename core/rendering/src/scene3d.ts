@@ -204,12 +204,25 @@ export function interactionLaPlusProche(
     const alignement = (dx / distance) * dirX + (dz / distance) * dirZ;
     if (alignement < 0.55) continue;
 
-    // Pas d interaction a travers un mur ou une baie fermee.
-    if (
-      options.colliders &&
-      segmentBloque(oeil, [emplacement[0], oeil[1], emplacement[2]], options.colliders)
-    ) {
-      continue;
+    /*
+     * Pas d interaction a travers un mur, une cloison ou une baie fermee.
+     * Pour un personnage, on teste la tete et la taille : l invite
+     * « Parler a » apparaissait derriere une cloison acoustique, dont le
+     * rail depasse a peine la hauteur d epaules assis. Les meubles bas
+     * (bureau, comptoir, hauteur <= 1,12 m) ne bloquent pas la taille :
+     * on parle legitimement a Lea par-dessus son comptoir.
+     */
+    if (options.colliders) {
+      const bloque =
+        interaction.kind === 'npc'
+          ? segmentBloque(oeil, [emplacement[0], 1.45, emplacement[2]], options.colliders) ||
+            segmentBloque(
+              oeil,
+              [emplacement[0], 0.65, emplacement[2]],
+              options.colliders.filter((collider) => collider.max[1] > 1.12),
+            )
+          : segmentBloque(oeil, [emplacement[0], oeil[1], emplacement[2]], options.colliders);
+      if (bloque) continue;
     }
 
     /*
@@ -226,7 +239,14 @@ export function interactionLaPlusProche(
     const dejaProposee =
       options.cibleActuelle?.targetId === interaction.targetId &&
       options.cibleActuelle?.kind === interaction.kind;
-    const score = alignement - distance / portee + (dejaProposee ? 0.2 : 0);
+        /*
+     * A proximite immediate, la personne prime sur son poste : l invite
+     * console preemptait « Parler a Nadia » alors qu on etait devant elle.
+     * Le bonus ne s applique qu a moins de 1,8 m, pour ne pas masquer le
+     * poste de Thomas ou Camille depuis l allee (e2e travailler sur place).
+     */
+    const bonusPersonne = interaction.kind === 'npc' && distance < 1.8 ? 0.15 : 0;
+    const score = alignement - distance / portee + (dejaProposee ? 0.2 : 0) + bonusPersonne;
     if (!meilleur || score > meilleur.score) meilleur = { node, score };
   }
   return meilleur?.node;

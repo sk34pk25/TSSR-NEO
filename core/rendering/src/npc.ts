@@ -181,7 +181,7 @@ function construire(): readonly NpcSpec[] {
     asset: 'personne-c',
     itineraire: [
       { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 40, activite: 'assis', orientation: Math.PI },
-      { nom: 'espace detente', point: dans('personal-space', 0, 2.4), pause: 16, activite: 'debout' },
+      { nom: 'espace detente', point: dans('personal-space', -1.8, 0.2), pause: 16, activite: 'debout' },
       { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 30, activite: 'assis', orientation: Math.PI },
     ],
     dialogue: {
@@ -238,8 +238,10 @@ function construire(): readonly NpcSpec[] {
     nom: 'Nadia Fournier',
     role: 'responsable',
     zoneId: 'command-center',
-    position: dans('command-center', 3.7, -2.1),
-    orientation: Math.PI,
+    // Dans l allee centrale, visible depuis l entree et devant sa console :
+    // au fond a droite, elle etait invisible derriere les doubles ecrans.
+    position: dans('command-center', 0, -0.3),
+    orientation: 0,
     activite: 'debout',
     asset: 'personne-e',
     dialogue: {
@@ -264,8 +266,10 @@ function construire(): readonly NpcSpec[] {
     nom: 'Marc Villard',
     role: 'formateur',
     zoneId: 'training-lab',
-    position: dans('training-lab', -3.4, -0.4),
-    orientation: Math.PI / 2,
+    // Devant le fond, pres du bureau du formateur, visible depuis l entree :
+    // colle au mur derriere les postes, son dialogue etait inatteignable.
+    position: dans('training-lab', -0.6, -2.2),
+    orientation: Math.PI,
     activite: 'debout',
     asset: 'personne-f',
     dialogue: {
@@ -347,7 +351,7 @@ export function buildNpcNodes(): Piece {
           targetId: npc.id,
           label: npc.nom,
           description: roleLibelle(npc.role),
-          verbe: 'Parler a',
+          verbe: 'Parler à',
         },
       },
     );
@@ -375,9 +379,9 @@ export function roleLibelle(role: NpcRole): string {
     case 'utilisateur':
       return 'Utilisatrice ou utilisateur du service';
     case 'technicien':
-      return 'Technicien reseau';
+      return 'Technicien réseau';
     case 'responsable':
-      return 'Responsable d exploitation';
+      return 'Responsable d’exploitation';
     case 'formateur':
       return 'Formateur du laboratoire';
   }

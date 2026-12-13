@@ -12,7 +12,7 @@ import { expect, test } from '@playwright/test';
 test('un ecran tactile recoit une explication, pas une version amputee', async ({ page }) => {
   await page.goto('./#/accueil');
   await expect(
-    page.getByRole('heading', { name: /necessite actuellement un ordinateur/ }),
+    page.getByRole('heading', { name: /nécessite actuellement un ordinateur/ }),
   ).toBeVisible();
   await expect(page.getByText(/clavier et d une souris/)).toBeVisible();
 });
@@ -28,7 +28,7 @@ test('aucun moteur graphique ni modele n est telecharge', async ({ page }) => {
   await page.goto('./#/campus');
   // Attendre l etat reel (le blocage affiche) avant la fenetre d observation.
   await expect(
-    page.getByRole('heading', { name: /necessite actuellement un ordinateur/ }),
+    page.getByRole('heading', { name: /nécessite actuellement un ordinateur/ }),
   ).toBeVisible();
   await page.waitForTimeout(2500);
   expect(lourds, 'ressources lourdes telechargees').toEqual([]);

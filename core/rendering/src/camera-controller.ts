@@ -318,9 +318,10 @@ export interface CommandesClavier {
 
 /** Disposition francaise par defaut : Z Q S D, et les fleches pour le regard. */
 export const COMMANDES_PAR_DEFAUT: CommandesClavier = {
-  avancer: 'KeyZ',
+  /* Positions physiques des touches Z et Q d un clavier AZERTY. */
+  avancer: 'KeyW',
   reculer: 'KeyS',
-  gauche: 'KeyQ',
+  gauche: 'KeyA',
   droite: 'KeyD',
   tournerGauche: 'ArrowLeft',
   tournerDroite: 'ArrowRight',
@@ -335,14 +336,17 @@ export function inputFromKeys(
 ): ControllerInput {
   const has = (...keys: string[]): boolean => keys.some((key) => pressed.has(key));
   return {
-    // La touche configuree, et son equivalent sur l autre disposition : un
-    // utilisateur qui change de clavier ne doit pas se retrouver bloque.
-    forward: (has(commandes.avancer, 'KeyW', 'KeyZ') ? 1 : 0) - (has(commandes.reculer) ? 1 : 0),
-    strafe: (has(commandes.droite) ? 1 : 0) - (has(commandes.gauche, 'KeyA', 'KeyQ') ? 1 : 0),
+    /*
+     * La touche configuree, et elle seule : accepter en dur les positions
+     * des deux dispositions rendait le remappage inoperant (les anciennes
+     * touches continuaient de marcher).
+     */
+    forward: (has(commandes.avancer) ? 1 : 0) - (has(commandes.reculer) ? 1 : 0),
+    strafe: (has(commandes.droite) ? 1 : 0) - (has(commandes.gauche) ? 1 : 0),
     turn: (has(commandes.tournerDroite) ? 1 : 0) - (has(commandes.tournerGauche) ? 1 : 0),
     look: (has(commandes.regarderHaut) ? 1 : 0) - (has(commandes.regarderBas) ? 1 : 0),
     yaw: 0,
     pitch: 0,
-    run: has(commandes.courir, 'ShiftLeft', 'ShiftRight'),
+    run: has(commandes.courir) || (commandes.courir.startsWith('Shift') && has('ShiftRight')),
   };
 }

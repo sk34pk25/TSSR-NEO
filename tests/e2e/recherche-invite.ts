@@ -110,9 +110,10 @@ export async function chercherUnObjetManipulable(
            * qu on avance droit, et ne devient la cible qu en se decalent
            * vers elle puis en tournant la tete.
            */
-          const AVANCE: [string, number, number] = ['KeyZ', 8, 1_500];
+          // KeyW/KeyA : positions physiques des touches Z/Q d un clavier AZERTY.
+          const AVANCE: [string, number, number] = ['KeyW', 8, 1_500];
           const RECULE: [string, number, number] = ['KeyS', 8, 1_500];
-          const GAUCHE: [string, number, number] = ['KeyQ', 8, 1_500];
+          const GAUCHE: [string, number, number] = ['KeyA', 8, 1_500];
           const DROITE: [string, number, number] = ['KeyD', 8, 1_500];
           const BALAYAGE: [string, number, number] = ['ArrowRight', 18, 2_900];
           const motif = [
@@ -230,7 +231,7 @@ export async function allerDevantLePosteDeCamille(page: Page): Promise<void> {
             await pivoterVers(Math.atan2(dx, dz));
             const avant = sonde().position;
             await impulsion(
-              'KeyZ',
+              'KeyW',
               () => {
                 const [cx, , cz] = sonde().position;
                 return Math.hypot(cx - avant[0], cz - avant[2]);

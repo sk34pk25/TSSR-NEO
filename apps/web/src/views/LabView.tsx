@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { MissionView } from './MissionView.tsx';
-import { useSession } from '../state/hooks.ts';
+import { navigate, useSession } from '../state/hooks.ts';
 
 /**
  * NEO Lab Builder.
@@ -12,11 +12,54 @@ export function LabView(): JSX.Element {
   const [seed, setSeed] = useState(1);
   const [message, setMessage] = useState<string | undefined>(undefined);
 
+  const missionEnCours = session.tentativeEnCours();
+
   useEffect(() => {
-    if (!session.world) session.startFreeLab(undefined, seed);
-  }, [session, seed]);
+    if (!session.world && !missionEnCours) session.startFreeLab(undefined, seed);
+  }, [session, seed, missionEnCours]);
 
   const world = session.world;
+
+  /*
+   * Le laboratoire ne doit ni afficher la mission en cours, ni l ecraser :
+   * tant qu une tentative vit, on propose de la reprendre ou de l abandonner
+   * explicitement (audit 2026-12-13, point 3).
+   */
+  if (missionEnCours) {
+    return (
+      <div className="neo-card">
+        <h1 style={{ fontSize: 'var(--neo-fs-lg)' }}>Une mission est en cours</h1>
+        <p className="neo-muted">
+          Le laboratoire libre utilise la même infrastructure que votre intervention. L’ouvrir
+          maintenant abandonnerait la tentative en cours : rien n’est écrasé sans votre accord.
+        </p>
+        <div className="neo-row">
+          <button
+            type="button"
+            className="neo-btn neo-btn--primary"
+            onClick={() => navigate('mission')}
+          >
+            Reprendre la mission
+          </button>
+          <button
+            type="button"
+            className="neo-btn neo-btn--danger"
+            onClick={() => {
+              if (
+                window.confirm(
+                  'Abandonner la mission en cours et ouvrir le laboratoire libre ? La tentative actuelle sera perdue.',
+                )
+              ) {
+                session.startFreeLab(undefined, seed);
+              }
+            }}
+          >
+            Abandonner et ouvrir le laboratoire
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="neo-stack">
@@ -25,7 +68,7 @@ export function LabView(): JSX.Element {
           <div>
             <h1 style={{ marginBottom: 4 }}>Laboratoire libre</h1>
             <p className="neo-muted" style={{ margin: 0, fontSize: 'var(--neo-fs-sm)' }}>
-              Manipulez sans contrainte. La meme graine reproduit toujours exactement le meme
+              Manipulez sans contrainte. La même graine reproduit toujours exactement le même
               laboratoire.
             </p>
           </div>
@@ -47,10 +90,10 @@ export function LabView(): JSX.Element {
               className="neo-btn neo-btn--sm"
               onClick={() => {
                 session.startFreeLab(undefined, seed);
-                setMessage(`Laboratoire regenere avec la graine ${seed}.`);
+                setMessage(`Laboratoire régénéré avec la graine ${seed}.`);
               }}
             >
-              Regenerer
+              Régénérer
             </button>
             <button
               type="button"
@@ -59,7 +102,7 @@ export function LabView(): JSX.Element {
                 void session.takeSnapshot(`Lab ${new Date().toLocaleTimeString('fr-FR')}`)
               }
             >
-              Enregistrer un instantane
+              Enregistrer un instantané
             </button>
           </div>
         </div>
@@ -74,7 +117,7 @@ export function LabView(): JSX.Element {
                 if (!link) return;
                 world.network.setLinkConnected(link.id, !link.connected);
                 setMessage(
-                  `Panne injectee : le lien ${link.id} est maintenant ${link.connected ? 'raccorde' : 'coupe'}.`,
+                  `Panne injectée : le lien ${link.id} est maintenant ${link.connected ? 'raccordé' : 'coupé'}.`,
                 );
                 session.tick();
               }}
@@ -93,7 +136,7 @@ export function LabView(): JSX.Element {
                   service.id,
                   service.status === 'running' ? 'stopped' : 'running',
                 );
-                setMessage(`Service ${service.name} de ${node.hostname} bascule.`);
+                setMessage(`Service ${service.name} de ${node.hostname} basculé.`);
                 session.tick();
               }}
             >
@@ -111,7 +154,7 @@ export function LabView(): JSX.Element {
 
       {session.snapshots.length > 0 ? (
         <div className="neo-card">
-          <h2 style={{ fontSize: 'var(--neo-fs-lg)' }}>Instantanes</h2>
+          <h2 style={{ fontSize: 'var(--neo-fs-lg)' }}>Instantanés</h2>
           <table className="neo-table">
             <thead>
               <tr>
@@ -137,8 +180,8 @@ export function LabView(): JSX.Element {
                         void session.restoreSnapshot(snapshot.id).then((ok) => {
                           setMessage(
                             ok
-                              ? `Etat restaure depuis "${snapshot.name}".`
-                              : 'Instantane illisible.',
+                              ? `État restauré depuis « ${snapshot.name} ».`
+                              : 'Instantané illisible.',
                           );
                         });
                       }}

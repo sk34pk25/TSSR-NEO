@@ -179,10 +179,10 @@ export function TerminalPanel({
           <button
             type="submit"
             className="neo-btn neo-btn--sm"
-            aria-label="Executer la commande"
+            aria-label="Exécuter la commande"
             disabled={value.trim() === ''}
           >
-            Executer
+            Exécuter
           </button>
         </form>
       </div>

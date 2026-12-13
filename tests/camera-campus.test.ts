@@ -32,7 +32,8 @@ function cap(controleur: CampusCameraController): number {
 
 describe('deplacement au clavier', () => {
   it('les lettres deplacent et les fleches tournent', () => {
-    const clavier = inputFromKeys(new Set(['KeyZ', 'ArrowRight']));
+    // KeyW est la position physique de la touche Z d un clavier AZERTY.
+    const clavier = inputFromKeys(new Set(['KeyW', 'ArrowRight']));
     expect(clavier.forward).toBe(1);
     // Une fleche ne doit plus produire de pas de cote : elle fait tourner.
     expect(clavier.strafe).toBe(0);

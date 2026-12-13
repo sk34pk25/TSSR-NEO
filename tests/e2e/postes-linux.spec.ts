@@ -57,4 +57,51 @@ test.describe('postes linux du campus', () => {
       timeout: 30_000,
     });
   });
+
+  test('DHCP reel depuis le compte apres reparation du VLAN simule', async ({ page }) => {
+    test.setTimeout(300_000);
+
+    // 1. Mission : reparer le VLAN du port de Camille dans la simulation.
+    await page.goto('./#/accueil');
+    await page.getByRole('navigation', { name: 'Navigation principale' }).waitFor();
+    const priseEnMain = page.getByRole('dialog', { name: 'Prise en main de TSSR NEO' });
+    if (await priseEnMain.isVisible().catch(() => false)) {
+      await page.getByRole('button', { name: 'Passer' }).click();
+      await priseEnMain.waitFor({ state: 'hidden' });
+    }
+    await page.getByRole('button', { name: /^(Commencer|Reprendre)$/ }).click();
+    await page.waitForURL(/#\/mission/);
+    await page.getByRole('tab', { name: 'Console équipement' }).click();
+    const saisie = page.getByLabel(/Saisie de commande/);
+    const executer = page.getByRole('button', { name: /Exécuter la commande/ });
+    for (const commande of [
+      'configure terminal',
+      'interface Gi0/2',
+      'switchport access vlan 10',
+      'end',
+    ]) {
+      await saisie.fill(commande);
+      await executer.click();
+    }
+
+    // 2. Poste Linux de Camille : udhcpc depuis son compte (uid 1000) doit
+    //    obtenir un vrai bail via le pont, plus « Operation not permitted ».
+    await page.goto('./#/postes/pc-camille');
+    const terminal = page.getByTestId('poste-linux-terminal');
+    await expect(terminal).toBeVisible();
+    await expect(terminal).toContainText('camille@PC-CAMILLE-01:~$', { timeout: 120_000 });
+    await terminal.click();
+    await page.keyboard.type('udhcpc -i eth0\n', { delay: 20 });
+    await expect(terminal).toContainText(/lease of 10\.20\.10\.\d+ obtained/, {
+      timeout: 60_000,
+    });
+    await expect(terminal).not.toContainText('Operation not permitted');
+    await page.keyboard.type('ip a\n', { delay: 20 });
+    await expect(terminal).toContainText(/inet 10\.20\.10\.\d+/, { timeout: 15_000 });
+
+    // 3. Retour a la liste puis reouverture du meme poste : le prompt est la.
+    await page.getByRole('button', { name: 'Retour à la liste des postes' }).click();
+    await page.getByRole('button', { name: 'Ouvrir ce poste' }).nth(1).click();
+    await expect(terminal).toContainText('camille@PC-CAMILLE-01:~$', { timeout: 30_000 });
+  });
 });

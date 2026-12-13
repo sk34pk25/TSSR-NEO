@@ -71,6 +71,10 @@ export class KnowledgeLibrary {
     return this.entries.get(id);
   }
 
+  competency(id: string): Competency | undefined {
+    return this.competencies.get(id);
+  }
+
   all(filters: LibraryFilters = {}): KnowledgeEntry[] {
     return [...this.entries.values()]
       .filter((e) => filters.domain === undefined || e.domain === filters.domain)

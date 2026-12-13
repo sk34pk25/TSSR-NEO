@@ -97,7 +97,7 @@ describe('terminal', () => {
 
     const input = screen.getByLabelText(/Saisie de commande/);
     await user.type(input, 'ip a');
-    await user.click(screen.getByRole('button', { name: /Executer la commande/ }));
+    await user.click(screen.getByRole('button', { name: /Exécuter la commande/ }));
 
     await waitFor(() => {
       expect(screen.getByRole('log')).toHaveTextContent('10.20.20.10/24');
@@ -112,7 +112,7 @@ describe('terminal', () => {
     );
 
     await user.type(screen.getByLabelText(/Saisie de commande/), 'tcpdump -i eth0');
-    await user.click(screen.getByRole('button', { name: /Executer la commande/ }));
+    await user.click(screen.getByRole('button', { name: /Exécuter la commande/ }));
 
     await waitFor(() => {
       expect(screen.getByRole('log')).toHaveTextContent('non disponible dans cette simulation');
@@ -124,7 +124,7 @@ describe('terminal', () => {
     render(
       <TerminalPanel console={terminalAdapter(world.terminal('sys-srv-neo')!)} title="srv-neo" />,
     );
-    expect(screen.getByRole('button', { name: /Executer la commande/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Exécuter la commande/ })).toBeDisabled();
   });
 
   it('la console d equipement agit sur la topologie', async () => {
@@ -134,7 +134,7 @@ describe('terminal', () => {
     render(<TerminalPanel console={console_} title="sw-lab" />);
 
     const input = screen.getByLabelText(/Saisie de commande/);
-    const run = screen.getByRole('button', { name: /Executer la commande/ });
+    const run = screen.getByRole('button', { name: /Exécuter la commande/ });
     for (const command of ['configure terminal', 'interface Gi0/2', 'switchport access vlan 10']) {
       await user.clear(input);
       await user.type(input, command);
@@ -155,10 +155,10 @@ describe('panneau des tickets', () => {
     const { container } = render(<TicketsPanel world={world} version={0} onChange={onChange} />);
     await expectNoSeriousAxeViolations(container);
 
-    const summary = screen.getByLabelText(/Resolution appliquee/);
+    const summary = screen.getByLabelText(/Résolution appliquée/);
     await user.type(summary, 'reparé');
-    expect(screen.getByRole('button', { name: /Marquer comme resolu/ })).toBeDisabled();
-    expect(screen.getByText(/resolution exploitable demande/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Marquer comme résolu/ })).toBeDisabled();
+    expect(screen.getByText(/60 caractères minimum/)).toBeInTheDocument();
   });
 
   it('enregistre une resolution documentee dans l etat reel', async () => {
@@ -168,11 +168,11 @@ describe('panneau des tickets', () => {
     render(<TicketsPanel world={world} version={0} onChange={onChange} />);
 
     await user.type(
-      screen.getByLabelText(/Resolution appliquee/),
+      screen.getByLabelText(/Résolution appliquée/),
       'Le port du poste etait reste dans le VLAN de quarantaine apres les travaux.',
     );
     await user.type(screen.getByLabelText(/Cause racine/), 'Erreur de brassage.');
-    await user.click(screen.getByRole('button', { name: /Marquer comme resolu/ }));
+    await user.click(screen.getByRole('button', { name: /Marquer comme résolu/ }));
 
     expect(world.itsm.ticket('inc-2041')?.status).toBe('resolved');
     expect(world.itsm.ticket('inc-2041')?.rootCause).toContain('brassage');
@@ -209,7 +209,7 @@ describe('panneau NOVA', () => {
     const { container } = render(<NovaPanel nova={nova} version={0} onAction={() => undefined} />);
     await expectNoSeriousAxeViolations(container);
 
-    await user.click(screen.getByRole('button', { name: /Par ou commencer/ }));
+    await user.click(screen.getByRole('button', { name: /Par où commencer/ }));
     const messages = await screen.findAllByText(/\?/);
     expect(messages.length).toBeGreaterThan(0);
     // La solution n est jamais donnee spontanement.

@@ -18,15 +18,21 @@ type Panneau = 'fichiers' | 'navigateur' | 'messagerie' | 'parametres' | 'ticket
 interface PosteLinuxProps {
   posteIdInitial: string;
   onFermer?: () => void;
+  /** Libelle honnete du bouton de retour, selon l ecran d origine. */
+  libelleRetour?: string;
 }
 
-export function PosteLinux({ posteIdInitial, onFermer }: PosteLinuxProps): JSX.Element {
+export function PosteLinux({
+  posteIdInitial,
+  onFermer,
+  libelleRetour = 'Retour au campus',
+}: PosteLinuxProps): JSX.Element {
   const session = useSession();
   const revision = useSessionRevision();
   const [posteId, setPosteId] = useState(posteIdInitial);
   const [machine, setMachine] = useState<EtatMachine>(machinePostes.etat);
   const [panneau, setPanneau] = useState<Panneau>(undefined);
-  const [texteTerminal, setTexteTerminal] = useState('');
+  const [texteTerminal, setTexteTerminal] = useState(() => machinePostes.historiqueTerminal());
   const [dernierEvenement, setDernierEvenement] = useState<string | undefined>(undefined);
   const terminalRef = useRef<HTMLDivElement>(null);
   const etatAnsiRef = useRef<{ mode: number }>({ mode: 0 });
@@ -63,10 +69,10 @@ export function PosteLinux({ posteIdInitial, onFermer }: PosteLinuxProps): JSX.E
           session.tick();
         }
       } else if (evenement.type === 'ping-ok') {
-        setDernierEvenement(`Ping reussi vers ${evenement.cible}`);
+        setDernierEvenement(`Ping réussi vers ${evenement.cible}`);
         session.tick();
       } else {
-        setDernierEvenement(`Resolution DNS reussie : ${evenement.nom}`);
+        setDernierEvenement(`Résolution DNS réussie : ${evenement.nom}`);
       }
     },
     [poste.simNodeId, session],
@@ -114,14 +120,24 @@ export function PosteLinux({ posteIdInitial, onFermer }: PosteLinuxProps): JSX.E
   }, [etat]);
 
   useEffect(() => {
-    setTexteTerminal(
-      `Ouverture du poste ${poste.hostname}...\n` +
-        'Un seul mini Linux reel, partage par tout le campus. ' +
-        'Le premier poste telecharge environ 2,5 Mo, ensuite tout est en cache.\n' +
+    /*
+     * Texte d accueil seulement a la premiere ouverture : le repeter a
+     * chaque bascule effacait l historique du terminal. Ensuite, un simple
+     * separateur, et l historique deja affiche est conserve.
+     */
+    setTexteTerminal((precedent) => {
+      if (precedent.trim() !== '') {
+        return `${precedent}\n— Poste ${poste.hostname}${poste.personne ? ` (${poste.personne.nom})` : ''} —\n`;
+      }
+      return (
+        `Ouverture du poste ${poste.hostname}…\n` +
+        'Un seul mini Linux réel, partagé par tout le campus. ' +
+        'Le premier poste télécharge environ 2,5 Mo, ensuite tout est en cache.\n' +
         `Bienvenue sur ${poste.hostname}` +
         `${poste.personne ? `, poste de ${poste.personne.nom}` : ''}. ` +
-        'Vrai Linux (Buildroot/BusyBox) relie au reseau du campus.\n',
-    );
+        'Vrai Linux (Buildroot/BusyBox) relié au réseau du campus.\n'
+      );
+    });
     setPanneau(undefined);
     setDernierEvenement(undefined);
     // Le focus quitte le select des la bascule : les frappes pendant la
@@ -140,16 +156,16 @@ export function PosteLinux({ posteIdInitial, onFermer }: PosteLinuxProps): JSX.E
   const pret = machine.phase === 'pret' && machine.posteId === poste.id;
   const phaseLibelle =
     machine.phase === 'telechargement'
-      ? 'Telechargement du mini Linux...'
+      ? 'Téléchargement du mini Linux…'
       : machine.phase === 'demarrage'
-        ? 'Demarrage du Linux...'
+        ? 'Démarrage du Linux…'
         : machine.phase === 'preparation'
-          ? `Preparation du compte ${poste.compte}...`
+          ? `Préparation du compte ${poste.compte}…`
           : machine.phase === 'erreur'
-            ? 'Le poste n a pas demarre'
+            ? 'Le poste n’a pas démarré'
             : machine.bootMs !== undefined
-              ? `Linux reel pret en ${(machine.bootMs / 1000).toFixed(1).replace('.', ',')} s`
-              : 'Linux reel pret';
+              ? `Linux réel prêt en ${(machine.bootMs / 1000).toFixed(1).replace('.', ',')} s`
+              : 'Linux réel prêt';
 
   const envoyerCommande = (commande: string): void => {
     if (!pret) return;
@@ -175,8 +191,8 @@ export function PosteLinux({ posteIdInitial, onFermer }: PosteLinuxProps): JSX.E
         </span>
         <span className={etat.panne ? 'poste-linux__reseau--panne' : 'poste-linux__reseau--ok'}>
           {etat.panne
-            ? `Reseau : ${etat.panne}`
-            : `Reseau connecte · VLAN ${etat.vlan}${etat.ip ? ` · ${etat.ip}` : ' · DHCP'}`}
+            ? `Réseau : ${etat.panne}`
+            : `Réseau connecté · VLAN ${etat.vlan}${etat.ip ? ` · ${etat.ip}` : ' · DHCP'}`}
         </span>
       </div>
 
@@ -187,7 +203,7 @@ export function PosteLinux({ posteIdInitial, onFermer }: PosteLinuxProps): JSX.E
               ['fichiers', 'Mes fichiers'],
               ['navigateur', 'Navigateur'],
               ['messagerie', 'Messagerie'],
-              ['parametres', 'Parametres'],
+              ['parametres', 'Paramètres'],
               ['tickets', 'Tickets'],
             ] as const
           ).map(([nom, libelle]) => (
@@ -225,7 +241,7 @@ export function PosteLinux({ posteIdInitial, onFermer }: PosteLinuxProps): JSX.E
             </span>
             {onFermer ? (
               <button type="button" className="neo-btn neo-btn--sm" onClick={onFermer}>
-                Retour au campus
+                {libelleRetour}
               </button>
             ) : null}
           </div>
@@ -257,7 +273,7 @@ export function PosteLinux({ posteIdInitial, onFermer }: PosteLinuxProps): JSX.E
                   <h3>Navigateur</h3>
                   <p>
                     {etat.panne
-                      ? 'Page inaccessible : ce poste n a pas de connexion au reseau du campus. Diagnostic depuis le terminal : ip a, puis ping de la passerelle.'
+                      ? 'Page inaccessible : ce poste n’a pas de connexion au réseau du campus. Diagnostic depuis le terminal : ip a, puis ping de la passerelle.'
                       : 'Intranet NEO Systems joignable. Essayez ping srv-neo.neo.lan dans le terminal.'}
                   </p>
                 </>
@@ -265,18 +281,18 @@ export function PosteLinux({ posteIdInitial, onFermer }: PosteLinuxProps): JSX.E
                 <>
                   <h3>Messagerie</h3>
                   <p>
-                    Boite de {poste.personne?.nom ?? poste.compte} —{' '}
-                    {etat.panne ? 'hors ligne tant que le reseau est en panne.' : 'connectee au serveur du campus.'}
+                    Boîte de {poste.personne?.nom ?? poste.compte} —{' '}
+                    {etat.panne ? 'hors ligne tant que le réseau est en panne.' : 'connectée au serveur du campus.'}
                   </p>
                 </>
               ) : panneau === 'parametres' ? (
                 <>
-                  <h3>Parametres — Reseau</h3>
+                  <h3>Paramètres — Réseau</h3>
                   <ul>
                     <li>Nom du poste : <code>{poste.hostname}</code></li>
                     <li>Compte : <code>{poste.compte}</code> ({poste.droits})</li>
                     <li>Zone : {poste.zoneId} · VLAN {etat.vlan}</li>
-                    <li>Adresse IP : {etat.ip ?? 'aucune (DHCP sans reponse)'}</li>
+                    <li>Adresse IP : {etat.ip ?? 'aucune (DHCP sans réponse)'}</li>
                     <li>Passerelle : <code>{etat.gateway}</code></li>
                     <li>DNS : <code>{etat.dns}</code></li>
                     <li>Adresse MAC : <code>{poste.mac}</code></li>
@@ -288,8 +304,8 @@ export function PosteLinux({ posteIdInitial, onFermer }: PosteLinuxProps): JSX.E
                   <h3>Tickets</h3>
                   <p>
                     {poste.id === 'pc-camille'
-                      ? 'Ticket en cours : plus de reseau au poste de Camille Renard. Diagnostiquez depuis ce poste, trouvez la cause, retablissez la connexion.'
-                      : 'Aucun ticket ouvert sur ce poste. Les demandes arrivent par l accueil et la file des tickets du site.'}
+                      ? 'Ticket en cours : plus de réseau au poste de Camille Renard. Diagnostiquez depuis ce poste, trouvez la cause, rétablissez la connexion.'
+                      : 'Aucun ticket ouvert sur ce poste. Les demandes arrivent par l’accueil et la file des tickets du site.'}
                   </p>
                 </>
               )}
@@ -328,7 +344,7 @@ export function PosteLinux({ posteIdInitial, onFermer }: PosteLinuxProps): JSX.E
           </div>
 
           <div className="poste-linux__aide">
-            <span>Essaie :</span>
+            <span>Essayez :</span>
             {commandesExemples.map((commande) => (
               <button
                 key={commande}
@@ -357,7 +373,7 @@ export function PosteLinux({ posteIdInitial, onFermer }: PosteLinuxProps): JSX.E
                     );
                   }}
                 >
-                  Reessayer
+                  Réessayer
                 </button>
               </span>
             ) : null}

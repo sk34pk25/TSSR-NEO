@@ -37,10 +37,15 @@ export function xpForMission(
   score: MissionScore,
   firstCompletion: boolean,
 ): number {
+  /*
+   * Sous le seuil de reussite (0,5, le meme que celui qui marque la mission
+   * terminee), aucun XP : le plancher de qualite precedent creditait environ
+   * 16 XP pour un echec a score 0, multipliable en naviguant.
+   */
+  if (score.overall < 0.5) return 0;
   const base = definition.estimatedMinutes * 2;
-  const quality = 0.4 + score.overall * 0.6;
   const repeatFactor = firstCompletion ? 1 : 0.25;
-  return Math.round(base * quality * repeatFactor);
+  return Math.round(base * score.overall * repeatFactor);
 }
 
 export interface BadgeRule {
@@ -55,35 +60,41 @@ export interface BadgeRule {
 export const BADGE_RULES: BadgeRule[] = [
   {
     id: 'badge-premiere-resolution',
-    label: 'Premiere resolution',
-    description: 'Premiere mission menee a son terme.',
+    label: 'Première résolution',
+    description: 'Première mission menée à son terme.',
     earned: (progress) => progress.missions.filter((m) => m.completed).length >= 1,
   },
   {
     id: 'badge-autonome',
     label: 'En autonomie',
-    description: 'Mission reussie sans consulter le moindre indice.',
+    description: 'Mission réussie sans consulter le moindre indice.',
     earned: (_progress, score) => score.hintsUsed === 0 && score.overall >= 0.7,
   },
   {
     id: 'badge-methodique',
-    label: 'Methodique',
-    description: 'Verification et documentation au rendez-vous sur une meme mission.',
+    label: 'Méthodique',
+    description: 'Vérification et documentation au rendez-vous sur une même mission.',
     earned: (_progress, score) =>
       (score.dimensions.verification ?? 0) >= 0.6 && (score.dimensions.documentation ?? 0) >= 0.8,
   },
   {
     id: 'badge-sans-degat',
-    label: 'Sans degat collateral',
-    description: 'Intervention menee sans rien casser autour.',
+    label: 'Sans dégât collatéral',
+    description: 'Intervention menée sans rien casser autour.',
     earned: (_progress, score) =>
       (score.dimensions.safety ?? 0) === 1 && (score.dimensions.impact ?? 0) === 1,
   },
   {
     id: 'badge-perseverant',
-    label: 'Perseverant',
-    description: 'Cinq missions differentes terminees.',
-    earned: (progress) => progress.missions.filter((m) => m.completed).length >= 5,
+    label: 'Persévérant',
+    /*
+     * Cinq missions differentes etaient exigees alors qu une seule existe :
+     * badge impossible. Il compte desormais les interventions menees a leur
+     * terme, repetitions comprises, ce qui reste atteignable a tout stade.
+     */
+    description: 'Cinq interventions menées à leur terme.',
+    earned: (progress) =>
+      progress.missions.reduce((total, m) => total + m.attempts, 0) >= 5,
   },
 ];
 
@@ -93,6 +104,8 @@ export interface ProgressionUpdate {
   levelUp: boolean;
   newBadges: Badge[];
   masteryChanges: { competencyId: string; before: number; after: number }[];
+  /** Vrai quand cette tentative avait deja ete comptabilisee : rien n a bouge. */
+  alreadyCounted: boolean;
 }
 
 /** Applique le resultat d une mission a la progression du joueur. */
@@ -101,9 +114,25 @@ export function applyMissionResult(
   definition: MissionDefinition,
   score: MissionScore,
   now = Date.now(),
+  attemptId?: string,
 ): ProgressionUpdate {
   const next: PlayerProgress = structuredClone(progress);
   const record = next.missions.find((m) => m.missionId === definition.id);
+  /*
+   * Idempotence par tentative : la meme cloture rejouee (remontage de
+   * l ecran, reprise d un instantane deja comptabilise) ne credite rien
+   * une seconde fois.
+   */
+  if (attemptId !== undefined && record?.lastCountedAttempt === attemptId) {
+    return {
+      progress: next,
+      xpGained: 0,
+      levelUp: false,
+      newBadges: [],
+      masteryChanges: [],
+      alreadyCounted: true,
+    };
+  }
   const firstCompletion = record === undefined || !record.completed;
 
   const xpGained = xpForMission(definition, score, firstCompletion);
@@ -115,6 +144,7 @@ export function applyMissionResult(
 
   if (record) {
     record.attempts += 1;
+    if (attemptId !== undefined) record.lastCountedAttempt = attemptId;
     record.lastScore = score;
     record.lastPlayedAt = now;
     record.completed = record.completed || score.overall >= 0.5;
@@ -127,6 +157,7 @@ export function applyMissionResult(
       lastScore: score,
       completed: score.overall >= 0.5,
       lastPlayedAt: now,
+      ...(attemptId === undefined ? {} : { lastCountedAttempt: attemptId }),
     });
   }
 
@@ -156,6 +187,32 @@ export function applyMissionResult(
     levelUp: next.level > previousLevel,
     newBadges,
     masteryChanges,
+    alreadyCounted: false,
+  };
+}
+
+/**
+ * Enregistre une reponse de revision : la maitrise et l echeance bougent
+ * reellement, sinon la repetition espacee ne boucle jamais.
+ */
+export function applyReviewResult(
+  progress: PlayerProgress,
+  competencyId: string,
+  correct: boolean,
+  now = Date.now(),
+): { progress: PlayerProgress; before: number; after: number; dueAt: number | undefined } {
+  const next: PlayerProgress = structuredClone(progress);
+  const current = next.competencies.find((c) => c.competencyId === competencyId);
+  const before = current?.mastery ?? 0;
+  const updated = updateMastery(current, competencyId, correct ? 1 : 0, now);
+  if (current) Object.assign(current, updated);
+  else next.competencies.push(updated);
+  next.updatedAt = now;
+  return {
+    progress: next,
+    before,
+    after: updated.mastery,
+    dueAt: updated.dueAt,
   };
 }
 

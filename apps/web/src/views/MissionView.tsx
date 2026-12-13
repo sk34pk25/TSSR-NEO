@@ -14,6 +14,13 @@ import {
   terminalAdapter,
 } from '../components/TerminalPanel.tsx';
 import { navigate, useSession, useSimValue } from '../state/hooks.ts';
+import {
+  descriptionBadge,
+  libelleBadge,
+  libelleCompetence,
+  libelleDifficulte,
+  libelleDimension,
+} from '../state/labels.ts';
 
 // La vue materielle embarque le moteur 3D : elle est chargee a la demande.
 const Hardware3D = lazy(() =>
@@ -32,6 +39,9 @@ export function MissionView(): JSX.Element {
   const [machineChoice, setMachineChoice] = useState<string>('');
   const [switchChoice, setSwitchChoice] = useState<string>('');
   const [debrief, setDebrief] = useState<ReturnType<typeof scoreLabel> | undefined>(undefined);
+  const [recompense, setRecompense] = useState<
+    Awaited<ReturnType<typeof session.completeMission>> | undefined
+  >(undefined);
 
   const world = session.world;
   const runner = session.runner;
@@ -73,7 +83,10 @@ export function MissionView(): JSX.Element {
       (runner.state.status === 'succeeded' || runner.state.status === 'failed') &&
       debrief === undefined
     ) {
-      void session.completeMission().then(() => setDebrief(scoreLabel(runner.score().overall)));
+      void session.completeMission().then((resultat) => {
+        setRecompense(resultat);
+        setDebrief(scoreLabel(runner.score().overall));
+      });
     }
   }, [runner, runner?.state.status, debrief, session]);
 
@@ -122,7 +135,7 @@ export function MissionView(): JSX.Element {
             <div className="neo-panel">
               <div className="neo-panel__head">
                 <span>Mission</span>
-                <span className="neo-tag">{runner.state.difficulty}</span>
+                <span className="neo-tag">{libelleDifficulte(runner.state.difficulty)}</span>
               </div>
               <div className="neo-panel__body">
                 <h3 style={{ fontSize: 'var(--neo-fs-md)' }}>{summary?.title}</h3>
@@ -146,7 +159,7 @@ export function MissionView(): JSX.Element {
                       )
                     }
                   >
-                    Instantane
+                    Instantané
                   </button>
                 </div>
               </div>
@@ -157,8 +170,8 @@ export function MissionView(): JSX.Element {
           <div className="neo-panel">
             <div className="neo-panel__head">Laboratoire libre</div>
             <div className="neo-panel__body neo-muted" style={{ fontSize: 'var(--neo-fs-sm)' }}>
-              Aucun objectif impose. Fixez-vous un etat cible et verifiez-le avec la vue reseau ou
-              le terminal.
+              Aucun objectif imposé. Fixez-vous un état cible et vérifiez-le avec la vue réseau
+              ou le terminal.
             </div>
           </div>
         )}
@@ -166,20 +179,53 @@ export function MissionView(): JSX.Element {
         {debrief !== undefined && runner ? (
           <div className="neo-panel">
             <div className="neo-panel__head">
-              <span>Debrief</span>
+              <span>Débrief</span>
               <span className="neo-tag neo-tag--accent">{debrief}</span>
             </div>
             <div className="neo-panel__body neo-scroll">
+              {recompense === undefined ? null : (
+                <div className="neo-stack" style={{ marginBottom: 'var(--neo-space-3)' }}>
+                  <p style={{ margin: 0 }}>
+                    <strong>
+                      {recompense.alreadyCounted
+                        ? 'Récompense déjà comptabilisée pour cette tentative.'
+                        : recompense.xpGained > 0
+                          ? `+${recompense.xpGained} XP`
+                          : 'Aucun XP : le seuil de réussite n’est pas atteint.'}
+                    </strong>
+                    {recompense.levelUp ? ' Niveau supérieur atteint !' : ''}
+                  </p>
+                  {recompense.newBadges.map((badge) => (
+                    <p key={badge.id} className="neo-tag neo-tag--accent" style={{ margin: 0 }}>
+                      Badge « {libelleBadge(badge.id)} »
+                      {descriptionBadge(badge.id) ? ` — ${descriptionBadge(badge.id)}` : ''}
+                    </p>
+                  ))}
+                  {recompense.masteryChanges.length > 0 ? (
+                    <dl className="kv">
+                      {recompense.masteryChanges.map((changement) => (
+                        <div key={changement.competencyId} style={{ display: 'contents' }}>
+                          <dt>{libelleCompetence(session, changement.competencyId)}</dt>
+                          <dd>
+                            {Math.round(changement.before * 100)} % →{' '}
+                            {Math.round(changement.after * 100)} %
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : null}
+                </div>
+              )}
               <dl className="kv">
                 {Object.entries(runner.score().dimensions).map(([key, value]) => (
                   <div key={key} style={{ display: 'contents' }}>
-                    <dt>{key}</dt>
+                    <dt>{libelleDimension(key)}</dt>
                     <dd>{Math.round((value as number) * 100)} %</dd>
                   </div>
                 ))}
               </dl>
               <h3 style={{ fontSize: 'var(--neo-fs-md)', marginTop: 'var(--neo-space-4)' }}>
-                Points cles
+                Points clés
               </h3>
               <ul style={{ paddingLeft: 18 }}>
                 {summary?.keyPoints.map((point) => (
@@ -188,7 +234,7 @@ export function MissionView(): JSX.Element {
                   </li>
                 ))}
               </ul>
-              <h3 style={{ fontSize: 'var(--neo-fs-md)' }}>Strategies possibles</h3>
+              <h3 style={{ fontSize: 'var(--neo-fs-md)' }}>Stratégies possibles</h3>
               {summary?.alternatives.map((alternative) => (
                 <div key={alternative.id} className="nova-message" style={{ marginBottom: 8 }}>
                   <strong>{typeof alternative.label === 'string' ? alternative.label : ''}</strong>
@@ -203,7 +249,7 @@ export function MissionView(): JSX.Element {
                     >
                       {alternative.professionallySound
                         ? 'bonne pratique'
-                        : 'a eviter en production'}
+                        : 'à éviter en production'}
                     </span>
                   </div>
                   <span className="neo-muted" style={{ fontSize: 'var(--neo-fs-sm)' }}>
@@ -241,7 +287,7 @@ export function MissionView(): JSX.Element {
                 aria-selected={centerTab === 'console'}
                 onClick={() => setCenterTab('console')}
               >
-                Console equipement
+                Console équipement
               </button>
               <button
                 type="button"
@@ -249,7 +295,7 @@ export function MissionView(): JSX.Element {
                 aria-selected={centerTab === 'materiel'}
                 onClick={() => setCenterTab('materiel')}
               >
-                Materiel
+                Matériel
               </button>
             </div>
             {centerTab === 'materiel' ? null : centerTab === 'terminal' ? (
@@ -272,7 +318,7 @@ export function MissionView(): JSX.Element {
                 style={{ width: 'auto' }}
                 value={switchId}
                 onChange={(event) => setSwitchChoice(event.target.value)}
-                aria-label="Equipement cible de la console"
+                aria-label="Équipement cible de la console"
               >
                 {switches.map((node) => (
                   <option key={node.id} value={node.id}>
@@ -285,7 +331,7 @@ export function MissionView(): JSX.Element {
           <div className="neo-panel__body neo-panel__body--flush" style={{ minHeight: 0 }}>
             {centerTab === 'materiel' ? (
               <Suspense
-                fallback={<div style={{ padding: 16 }}>Chargement de la vue materielle...</div>}
+                fallback={<div style={{ padding: 16 }}>Chargement de la vue matérielle…</div>}
               >
                 <Hardware3D
                   world={world}
@@ -301,7 +347,7 @@ export function MissionView(): JSX.Element {
                 console={terminal}
                 title={machines.find((m) => m.id === machineId)?.hostname ?? 'terminal'}
                 intro={
-                  'Terminal simule. Tapez "aide" pour la liste exacte des commandes implementees.'
+                  'Terminal simulé. Tapez « aide » pour la liste exacte des commandes implémentées.'
                 }
                 onCommand={refresh}
               />
@@ -311,7 +357,7 @@ export function MissionView(): JSX.Element {
                 key={switchId}
                 console={switchConsole}
                 title={switches.find((n) => n.id === switchId)?.hostname ?? 'console'}
-                intro={'Console equipement. Tapez "?" pour la liste des commandes.'}
+                intro={'Console équipement. Tapez « ? » pour la liste des commandes.'}
                 onCommand={refresh}
               />
             ) : null}
@@ -325,7 +371,7 @@ export function MissionView(): JSX.Element {
         <div
           className="tabs"
           role="tablist"
-          aria-label="Panneaux lateraux"
+          aria-label="Panneaux latéraux"
           style={{ marginBottom: 8 }}
         >
           <button

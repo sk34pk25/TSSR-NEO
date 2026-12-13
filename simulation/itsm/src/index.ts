@@ -157,6 +157,24 @@ export class ItsmEngine {
     return true;
   }
 
+  /**
+   * Reouverture d un ticket resolu : sans elle, une resolution trop courte
+   * bloquait definitivement l objectif de documentation (soft-lock).
+   */
+  reopen(ticketId: string): boolean {
+    const ticket = this.ticket(ticketId);
+    if (!ticket || (ticket.status !== 'resolved' && ticket.status !== 'closed')) return false;
+    ticket.status = 'in-progress';
+    ticket.resolvedAt = undefined;
+    ticket.updatedAt = this.now();
+    this.emit(
+      'itsm.ticket.reopened',
+      { ticketId },
+      `Ticket ${ticket.reference} rouvert`,
+    );
+    return true;
+  }
+
   link(ticketId: string, otherId: string): boolean {
     const a = this.ticket(ticketId);
     const b = this.ticket(otherId);

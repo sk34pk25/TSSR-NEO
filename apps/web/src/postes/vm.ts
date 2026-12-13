@@ -93,7 +93,8 @@ export function scriptPreparation(poste: PosteSpec, etat: EtatReseauPoste): stri
    * chaque personne voit son propre compte et le nom de sa machine.
    */
   const profilShell = [
-    'export PATH=$PATH:/sbin:/usr/sbin',
+    // /usr/local/bin d abord : le wrapper udhcpc cible y vit (voir plus bas).
+    'export PATH=/usr/local/bin:$PATH:/sbin:/usr/sbin',
     'if [ "$(id -u)" = "0" ]; then export PS1="root@$(hostname):~# "; ' +
       'else export PS1="$USER@$(hostname):~$ "; fi',
     'cd "$HOME" 2>/dev/null',
@@ -147,6 +148,62 @@ export function scriptPreparation(poste: PosteSpec, etat: EtatReseauPoste): stri
     }
   }
 
+  /*
+   * DHCP depuis le compte utilisateur, sans droit general.
+   *
+   * `udhcpc` exige root (socket brute + configuration d interface) : depuis
+   * le compte de la personne il echouait en « Operation not permitted », et
+   * apres reparation du VLAN aucun bail n etait obtainable. Equivalent d un
+   * sudo cible : un petit assistant root ne sait faire qu une chose,
+   * lancer le vrai udhcpc sur eth0 quand le wrapper /usr/local/bin/udhcpc
+   * le demande via un fichier de demande. Aucune commande arbitraire, aucun
+   * setuid sur BusyBox (qui donnerait un shell root par lien symbolique).
+   */
+  const assistantDhcp = [
+    '#!/bin/sh',
+    "trap '' HUP",
+    'mkdir -p /tmp/neo-dhcp',
+    'U=/sbin/udhcpc; [ -x "$U" ] || U=/usr/sbin/udhcpc; [ -x "$U" ] || U=/bin/udhcpc',
+    'while true; do',
+    '  if [ -f /tmp/neo-dhcp/demande ]; then',
+    '    jeton=$(cat /tmp/neo-dhcp/demande 2>/dev/null)',
+    '    rm -f /tmp/neo-dhcp/demande',
+    '    sortie=$("$U" -i eth0 -n -q -t 5 -T 3 2>&1)',
+    '    code=$?',
+    '    printf "%s\nNEO_DHCP_CODE:%s\n" "$sortie" "$code" > "/tmp/neo-dhcp/resultat.$jeton.tmp"',
+    '    mv "/tmp/neo-dhcp/resultat.$jeton.tmp" "/tmp/neo-dhcp/resultat.$jeton"',
+    '  fi',
+    '  sleep 1',
+    'done',
+  ].join('\n');
+  const wrapperUdhcpc = [
+    '#!/bin/sh',
+    '# udhcpc du poste : passe par l assistant reseau (droits cibles, eth0 seul).',
+    'mkdir -p /tmp/neo-dhcp',
+    'jeton="$$-$(date +%s)"',
+    'echo "$jeton" > /tmp/neo-dhcp/demande',
+    'attente=0',
+    'while [ ! -f "/tmp/neo-dhcp/resultat.$jeton" ]; do',
+    '  attente=$((attente+1))',
+    '  if [ "$attente" -gt 40 ]; then echo "udhcpc: pas de reponse de l assistant reseau" >&2; exit 1; fi',
+    '  sleep 1',
+    'done',
+    'grep -v "^NEO_DHCP_CODE:" "/tmp/neo-dhcp/resultat.$jeton"',
+    'code=$(sed -n "s/^NEO_DHCP_CODE://p" "/tmp/neo-dhcp/resultat.$jeton")',
+    'rm -f "/tmp/neo-dhcp/resultat.$jeton"',
+    'exit "${code:-1}"',
+  ].join('\n');
+  lignes.push(
+    'mkdir -p /usr/local/bin /usr/local/lib /tmp/neo-dhcp',
+    `printf '%s\\n' ${shellQuote(assistantDhcp)} > /usr/local/lib/neo-dhcpd.sh`,
+    `printf '%s\\n' ${shellQuote(wrapperUdhcpc)} > /usr/local/bin/udhcpc`,
+    'chmod 755 /usr/local/lib/neo-dhcpd.sh /usr/local/bin/udhcpc',
+    'chmod 777 /tmp/neo-dhcp',
+    // Un seul assistant, relance seulement s il a disparu.
+    'if [ ! -f /tmp/neo-dhcp/pid ] || ! kill -0 "$(cat /tmp/neo-dhcp/pid 2>/dev/null)" 2>/dev/null; then ' +
+      '( sh /usr/local/lib/neo-dhcpd.sh >/tmp/neo-dhcp/assistant.log 2>&1 & echo $! > /tmp/neo-dhcp/pid ); fi',
+  );
+
   lignes.push(
     `printf 'nameserver %s\\n' ${shellQuote(etat.dns)} > /etc/resolv.conf`,
     `printf '%s\\n' ${shellQuote(
@@ -174,6 +231,8 @@ class MachinePostes {
   private ecouteursSerie = new Set<EcouteurSerie>();
   private ecouteursEtat = new Set<EcouteurEtat>();
   private tamponSerie = '';
+  /* Historique affiche du terminal, pour rouvrir le meme poste avec son prompt. */
+  private historiqueSerie = '';
   /* Saisie tapee pendant une bascule : rejouee des le prompt pret. */
   private fileAttenteSaisie = '';
   private etape: 'repos' | 'attente-login' | 'attente-root' | 'preparation' | 'attente-prompt' | 'pret' =
@@ -187,6 +246,11 @@ class MachinePostes {
   abonnerSerie(ecouteur: EcouteurSerie): () => void {
     this.ecouteursSerie.add(ecouteur);
     return () => this.ecouteursSerie.delete(ecouteur);
+  }
+
+  /** Texte deja affiche par le terminal (reouverture du meme poste). */
+  historiqueTerminal(): string {
+    return this.historiqueSerie;
   }
 
   abonnerEtat(ecouteur: EcouteurEtat): () => void {
@@ -428,6 +492,7 @@ class MachinePostes {
     }
 
     if (this.etape === 'pret' || this.etape === 'attente-prompt') {
+      this.historiqueSerie = (this.historiqueSerie + caractere).slice(-24000);
       for (const ecouteur of this.ecouteursSerie) ecouteur(caractere);
     }
   }
@@ -439,6 +504,7 @@ class MachinePostes {
     this.emulateur?.destroy?.();
     this.emulateur = undefined;
     this.pont = undefined;
+    this.historiqueSerie = '';
     this.etape = 'repos';
     this.fileAttenteSaisie = '';
     this.publier({ phase: 'telechargement', posteId: undefined, bootMs: undefined });

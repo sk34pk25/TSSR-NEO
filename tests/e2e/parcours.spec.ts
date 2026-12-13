@@ -13,11 +13,11 @@ import {
  */
 
 const ECRANS = [
-  { route: 'accueil', titre: /Apprendre le metier/ },
+  { route: 'accueil', titre: /Apprendre le métier/ },
   { route: 'parcours', titre: /^Parcours$/ },
   { route: 'campus', titre: /Campus NEO Systems/ },
-  { route: 'revision', titre: /NEO Review/ },
-  { route: 'reglages', titre: /Reglages/ },
+  { route: 'revision', titre: /^Révision$/ },
+  { route: 'reglages', titre: /Réglages/ },
   { route: 'diagnostics', titre: /NEO Diagnostics/ },
 ] as const;
 
@@ -106,7 +106,7 @@ test.describe('fumee', () => {
 
     await ouvrir(page, 'accueil');
     await expect(page).toHaveTitle('TSSR NEO');
-    await expect(page.getByRole('heading', { name: /Apprendre le metier/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Apprendre le métier/ })).toBeVisible();
     expect(erreurs, 'erreurs de console').toEqual([]);
   });
 
@@ -157,9 +157,9 @@ test.describe('parcours de mission', () => {
     await stabiliser(page);
 
     // La console de l equipement revele l ecart de configuration.
-    await page.getByRole('tab', { name: 'Console equipement' }).click();
+    await page.getByRole('tab', { name: 'Console équipement' }).click();
     const saisie = page.getByLabel(/Saisie de commande/);
-    const executer = page.getByRole('button', { name: /Executer la commande/ });
+    const executer = page.getByRole('button', { name: /Exécuter la commande/ });
 
     await saisie.fill('show vlan brief');
     await executer.click();
@@ -182,11 +182,11 @@ test.describe('parcours de mission', () => {
     await page.getByRole('tab', { name: 'Terminal' }).click();
     await page.getByLabel('Machine cible du terminal').selectOption('sys-pc-camille');
     await page.getByLabel(/Saisie de commande/).fill('ipconfig /renew');
-    await page.getByRole('button', { name: /Executer la commande/ }).click();
+    await page.getByRole('button', { name: /Exécuter la commande/ }).click();
     await expect(page.getByRole('log')).toContainText('10.20.10.');
 
     await page.getByLabel(/Saisie de commande/).fill('ping srv-neo.neo.lan');
-    await page.getByRole('button', { name: /Executer la commande/ }).click();
+    await page.getByRole('button', { name: /Exécuter la commande/ }).click();
     await expect(page.getByRole('log')).toContainText('perte 0%');
 
     // Les objectifs techniques sont valides par l etat, pas par un clic.
@@ -222,14 +222,16 @@ test.describe('accessibilite', () => {
     await page.getByRole('navigation', { name: 'Navigation principale' }).waitFor();
     await page.keyboard.press('Tab');
     // Le tout premier arret est le lien d evitement.
-    await expect(page.locator('a.neo-skip-link')).toBeFocused();
+    await expect(page.locator('button.neo-skip-link')).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.locator('#contenu')).toBeVisible();
+    // Le focus va au contenu sans ecraser le hash de routage.
+    await expect(page.locator('#contenu')).toBeFocused();
+    expect(page.url()).toContain('#/accueil');
   });
 
   test('le focus reste visible sur les controles', async ({ page }) => {
     await ouvrir(page, 'reglages');
-    const premier = page.getByLabel('Qualite graphique');
+    const premier = page.getByLabel('Qualité graphique');
     await premier.focus();
     const contour = await premier.evaluate((element) => getComputedStyle(element).outlineStyle);
     expect(contour).not.toBe('none');
@@ -276,7 +278,7 @@ test.describe('architecture de l information', () => {
     // Une entree de navigation qui n annonce que son propre vide est une impasse.
     for (const route of ['accueil', 'parcours', 'campus']) {
       await ouvrir(page, route);
-      await expect(page.getByText(/Aucune mission en cours|Aucune competence suivie/)).toHaveCount(
+      await expect(page.getByText(/Aucune mission en cours|Aucune compétence suivie/)).toHaveCount(
         0,
       );
     }
@@ -302,9 +304,9 @@ test.describe('prise en main', () => {
     // Les quatre etapes s enchainent et se terminent sur une action.
     for (const attendu of [
       /Vous entrez chez NEO Systems/,
-      /Rien ici n est une mise en scene/,
-      /Quatre endroits/,
-      /Demander de l aide/,
+      /Rien ici n’est une mise en scène/,
+      /Trois endroits/,
+      /Demander de l’aide/,
     ]) {
       await expect(dialogue.getByRole('heading')).toHaveText(attendu);
       await dialogue.getByRole('button', { name: /Suivant|Commencer/ }).click();
@@ -333,7 +335,7 @@ test.describe('travailler sur place', () => {
     await ouvrir(page, 'campus');
 
     // Le panneau d orientation propose deux acces : l ecran, ou le lieu.
-    await page.getByRole('button', { name: /S y rendre dans la zone Bureaux/ }).click();
+    await page.getByRole('button', { name: /S’y rendre dans la zone Bureaux/ }).click();
     await page.waitForTimeout(1500);
     // On est bien reste dans le campus : la route n a pas change.
     expect(page.url()).toContain('#/campus');
@@ -403,12 +405,12 @@ test.describe('presence humaine', () => {
   test('aborder quelqu un et lui poser une question', async ({ page }) => {
     test.slow();
     await ouvrir(page, 'campus');
-    await page.getByRole('button', { name: /S y rendre dans la zone Accueil$/ }).click();
+    await page.getByRole('button', { name: /S’y rendre dans la zone Accueil$/ }).click();
     await page.waitForTimeout(1500);
 
     const invite = page.locator('.campus3d__invite');
-    await chercherUnObjetManipulable(page, /Parler a/);
-    await expect(invite).toContainText(/Parler a/);
+    await chercherUnObjetManipulable(page, /Parler à/);
+    await expect(invite).toContainText(/Parler à/);
     await page.keyboard.press('KeyE');
 
     const echange = page.getByRole('dialog').first();
@@ -434,8 +436,8 @@ test.describe('commandes du campus', () => {
     await expect(aide).toBeVisible();
     // Elle nomme les touches reellement configurees, pas des touches inventees.
     await expect(aide).toContainText('Z');
-    await expect(aide).toContainText('se deplacer');
-    await aide.getByRole('button', { name: 'J ai compris' }).click();
+    await expect(aide).toContainText('se déplacer');
+    await aide.getByRole('button', { name: 'J’ai compris' }).click();
     await expect(aide).toBeHidden();
 
     await ouvrir(page, 'accueil');
@@ -451,7 +453,7 @@ test.describe('commandes du campus', () => {
     const panneau = page.getByRole('dialog', { name: 'Commandes' });
     await expect(panneau).toBeVisible();
     await expect(panneau.getByText('Avancer')).toBeVisible();
-    await expect(panneau.getByText('Tourner a gauche')).toBeVisible();
+    await expect(panneau.getByText('Tourner à gauche')).toBeVisible();
   });
 
   test('une touche se remappe, et un conflit est annonce', async ({ page }) => {
@@ -464,7 +466,7 @@ test.describe('commandes du campus', () => {
     // Reaffecter « Avancer » sur une touche deja prise doit etre refuse.
     await panneau.getByRole('button', { name: 'Changer la touche de Avancer' }).click();
     await page.keyboard.press('KeyD');
-    await expect(panneau.getByRole('alert')).toContainText(/deja utilisee/);
+    await expect(panneau.getByRole('alert')).toContainText(/déjà utilisée/);
 
     // Une touche libre est acceptee et affichee.
     await page.keyboard.press('KeyT');
@@ -473,7 +475,7 @@ test.describe('commandes du campus', () => {
     ).toHaveText('T');
 
     // Et la reinitialisation ramene la disposition francaise.
-    await panneau.getByRole('button', { name: 'Reinitialiser les commandes' }).click();
+    await panneau.getByRole('button', { name: 'Réinitialiser les commandes' }).click();
     await expect(
       panneau.getByRole('button', { name: 'Changer la touche de Avancer' }),
     ).toHaveText('Z');

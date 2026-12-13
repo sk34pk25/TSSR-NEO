@@ -25,34 +25,34 @@ export function SettingsView(): JSX.Element {
 
   return (
     <div className="neo-stack" style={{ maxWidth: 880 }}>
-      <h1>Reglages</h1>
+      <h1>Réglages</h1>
 
       <section className="neo-card">
         <h2 style={{ fontSize: 'var(--neo-fs-lg)' }}>Rendu et performance</h2>
         <div className="neo-field" style={{ maxWidth: 320 }}>
-          <label htmlFor="quality">Qualite graphique</label>
+          <label htmlFor="quality">Qualité graphique</label>
           <select
             id="quality"
             className="neo-select"
             value={prefs.graphicsQuality}
             onChange={(event) => update({ graphicsQuality: event.target.value as GraphicsQuality })}
           >
-            <option value="auto">Automatique (detection des capacites)</option>
+            <option value="auto">Automatique (détection des capacités)</option>
             <option value="performance">Performance</option>
-            <option value="balanced">Equilibre</option>
-            <option value="quality">Qualite</option>
+            <option value="balanced">Équilibré</option>
+            <option value="quality">Qualité</option>
             <option value="ultra">Ultra</option>
           </select>
         </div>
         <p className="neo-dim" style={{ fontSize: 'var(--neo-fs-xs)', marginTop: 8 }}>
-          Profil actif : {session.profile.quality}, resolution x{session.profile.pixelRatio}, cible{' '}
-          {session.profile.targetFps} images/s. La detection se base sur les capacites reelles du
-          navigateur, jamais sur son identifiant.
+          Profil actif : {session.profile.quality}, résolution ×{session.profile.pixelRatio},
+          cible {session.profile.targetFps} images/s. La détection se base sur les capacités
+          réelles du navigateur, jamais sur son identifiant.
         </p>
       </section>
 
       <section className="neo-card">
-        <h2 style={{ fontSize: 'var(--neo-fs-lg)' }}>Accessibilite</h2>
+        <h2 style={{ fontSize: 'var(--neo-fs-lg)' }}>Accessibilité</h2>
         <div
           style={{
             display: 'grid',
@@ -73,11 +73,11 @@ export function SettingsView(): JSX.Element {
               <option value="s">Compacte</option>
               <option value="m">Normale</option>
               <option value="l">Grande</option>
-              <option value="xl">Tres grande</option>
+              <option value="xl">Très grande</option>
             </select>
           </div>
           <div className="neo-field">
-            <label htmlFor="ui-scale">Echelle de l interface</label>
+            <label htmlFor="ui-scale">Échelle de l’interface</label>
             <input
               id="ui-scale"
               className="neo-input"
@@ -100,7 +100,7 @@ export function SettingsView(): JSX.Element {
               }
             >
               <option value="normal">Standard</option>
-              <option value="high">Renforce</option>
+              <option value="high">Renforcé</option>
             </select>
           </div>
           <div className="neo-field">
@@ -118,7 +118,7 @@ export function SettingsView(): JSX.Element {
             >
               <option value="none">Aucun ajustement</option>
               <option value="protanopia">Protanopie</option>
-              <option value="deuteranopia">Deuteranopie</option>
+              <option value="deuteranopia">Deutéranopie</option>
               <option value="tritanopia">Tritanopie</option>
             </select>
           </div>
@@ -130,7 +130,7 @@ export function SettingsView(): JSX.Element {
               checked={prefs.accessibility.reduceMotion}
               onChange={(event) => updateAccessibility({ reduceMotion: event.target.checked })}
             />
-            Reduire les animations
+            Réduire les animations
           </label>
           <label className="neo-row" style={{ gap: 8 }}>
             <input
@@ -140,15 +140,7 @@ export function SettingsView(): JSX.Element {
                 updateAccessibility({ reduceVisualComplexity: event.target.checked })
               }
             />
-            Reduire la complexite visuelle
-          </label>
-          <label className="neo-row" style={{ gap: 8 }}>
-            <input
-              type="checkbox"
-              checked={prefs.accessibility.subtitles}
-              onChange={(event) => updateAccessibility({ subtitles: event.target.checked })}
-            />
-            Sous-titres
+            Réduire la complexité visuelle
           </label>
         </div>
       </section>
@@ -157,7 +149,7 @@ export function SettingsView(): JSX.Element {
         <h2 style={{ fontSize: 'var(--neo-fs-lg)' }}>Accompagnement</h2>
         <div className="neo-row">
           <div className="neo-field" style={{ maxWidth: 260 }}>
-            <label htmlFor="difficulty">Difficulte</label>
+            <label htmlFor="difficulty">Difficulté</label>
             <select
               id="difficulty"
               className="neo-select"
@@ -167,14 +159,14 @@ export function SettingsView(): JSX.Element {
               }
             >
               <option value="adaptive">Adaptative</option>
-              <option value="guided">Guidee</option>
+              <option value="guided">Guidée</option>
               <option value="standard">Standard</option>
-              <option value="advanced">Avancee</option>
+              <option value="advanced">Avancée</option>
               <option value="expert">Expert</option>
             </select>
           </div>
           <div className="neo-field" style={{ maxWidth: 260 }}>
-            <label htmlFor="nova">Presence de NOVA</label>
+            <label htmlFor="nova">Présence de NOVA</label>
             <select
               id="nova"
               className="neo-select"
@@ -183,20 +175,23 @@ export function SettingsView(): JSX.Element {
                 update({ novaVerbosity: event.target.value as typeof prefs.novaVerbosity })
               }
             >
-              <option value="minimal">Discrete</option>
+              <option value="minimal">Discrète</option>
               <option value="normal">Normale</option>
-              <option value="detailed">Detaillee</option>
+              <option value="detailed">Détaillée</option>
             </select>
           </div>
         </div>
+        <p className="neo-dim" style={{ fontSize: 'var(--neo-fs-xs)', marginTop: 8 }}>
+          La difficulté s’applique à la prochaine mission démarrée, pas à celle en cours.
+        </p>
       </section>
 
       <section className="neo-card">
         <h2 style={{ fontSize: 'var(--neo-fs-lg)' }}>Son</h2>
         <p className="neo-muted" style={{ fontSize: 'var(--neo-fs-sm)' }}>
-          Le son doit etre active par un geste de votre part : les navigateurs l exigent. Etat
-          actuel : <strong>{session.audioStatus}</strong>. Le son n est jamais le seul porteur d une
-          information.
+          Le son doit être activé par un geste de votre part : les navigateurs l’exigent. État
+          actuel : <strong>{session.audioStatus}</strong>. Le son n’est jamais le seul porteur
+          d’une information.
         </p>
         <div className="neo-row">
           <label className="neo-row" style={{ gap: 8 }}>
@@ -209,7 +204,7 @@ export function SettingsView(): JSX.Element {
                   void session.enableAudio().then((status) => setMessage(`Audio : ${status}`));
                 } else {
                   session.audio.setMuted(true);
-                  setMessage('Son desactive.');
+                  setMessage('Son désactivé.');
                 }
               }}
             />
@@ -218,21 +213,13 @@ export function SettingsView(): JSX.Element {
           <button
             type="button"
             className="neo-btn neo-btn--sm"
+            disabled={!prefs.audioActive}
             onClick={() => {
+              session.audio.setMuted(false);
               void session.enableAudio().then((status) => setMessage(`Audio : ${status}`));
             }}
           >
             Relancer le son
-          </button>
-          <button
-            type="button"
-            className="neo-btn neo-btn--sm neo-btn--ghost"
-            onClick={() => {
-              session.audio.setMuted(!session.audio.isMuted());
-              setMessage(session.audio.isMuted() ? 'Son coupe.' : 'Son retabli.');
-            }}
-          >
-            Couper ou retablir
           </button>
         </div>
         <div
@@ -243,9 +230,16 @@ export function SettingsView(): JSX.Element {
             marginTop: 'var(--neo-space-3)',
           }}
         >
-          {(['master', 'ambience', 'sfx', 'voice', 'music'] as const).map((bus) => (
+          {(
+            [
+              ['master', 'Volume général'],
+              ['ambience', 'Ambiance'],
+              ['sfx', 'Effets'],
+              ['music', 'Musique'],
+            ] as const
+          ).map(([bus, libelle]) => (
             <div className="neo-field" key={bus}>
-              <label htmlFor={`audio-${bus}`}>{bus}</label>
+              <label htmlFor={`audio-${bus}`}>{libelle}</label>
               <input
                 id={`audio-${bus}`}
                 className="neo-input"
@@ -264,11 +258,11 @@ export function SettingsView(): JSX.Element {
       </section>
 
       <section className="neo-card">
-        <h2 style={{ fontSize: 'var(--neo-fs-lg)' }}>Mode developpeur</h2>
+        <h2 style={{ fontSize: 'var(--neo-fs-lg)' }}>Mode développeur</h2>
         <p className="neo-muted" style={{ fontSize: 'var(--neo-fs-sm)' }}>
           Affiche les mesures techniques par-dessus les vues 3D : images par seconde, appels de
-          rendu, nombre de triangles. Utile pour regler la qualite graphique sur une machine
-          donnee, sans interet pour l apprentissage.
+          rendu, nombre de triangles. Utile pour régler la qualité graphique sur une machine
+          donnée, sans intérêt pour l’apprentissage.
         </p>
         <label className="neo-row" style={{ gap: 8 }}>
           <input
@@ -283,9 +277,9 @@ export function SettingsView(): JSX.Element {
       <section className="neo-card">
         <h2 style={{ fontSize: 'var(--neo-fs-lg)' }}>Prise en main</h2>
         <p className="neo-muted" style={{ fontSize: 'var(--neo-fs-sm)' }}>
-          Les quatre ecrans de bienvenue presentes au premier passage : qui vous etes chez NEO
-          Systems, ce que fait reellement la simulation, ou se trouvent les choses, et comment
-          demander de l aide a NOVA.
+          Les écrans de bienvenue présentés au premier passage : qui vous êtes chez NEO Systems,
+          ce que fait réellement la simulation, où se trouvent les choses, et comment demander de
+          l’aide à NOVA.
         </p>
         <button
           type="button"
@@ -297,10 +291,11 @@ export function SettingsView(): JSX.Element {
       </section>
 
       <section className="neo-card">
-        <h2 style={{ fontSize: 'var(--neo-fs-lg)' }}>Confidentialite et donnees</h2>
+        <h2 style={{ fontSize: 'var(--neo-fs-lg)' }}>Confidentialité et données</h2>
         <p className="neo-muted" style={{ fontSize: 'var(--neo-fs-sm)' }}>
-          Aucune publicite, aucun traqueur, aucune donnee personnelle collectee. La telemetrie
-          technique (images par seconde, erreurs de chargement) reste locale sauf accord explicite.
+          Aucune publicité, aucun traqueur, aucune donnée personnelle collectée. La télémétrie
+          technique (images par seconde, erreurs de chargement) reste locale sauf accord
+          explicite.
         </p>
         <label className="neo-row" style={{ gap: 8 }}>
           <input
@@ -308,7 +303,7 @@ export function SettingsView(): JSX.Element {
             checked={prefs.telemetryConsent}
             onChange={(event) => update({ telemetryConsent: event.target.checked })}
           />
-          Autoriser l envoi de la telemetrie technique (aucun endpoint configure a ce jour)
+          Autoriser l’envoi de la télémétrie technique (aucun point de collecte configuré à ce jour)
         </label>
 
         <div className="neo-row" style={{ marginTop: 'var(--neo-space-4)' }}>
@@ -334,10 +329,19 @@ export function SettingsView(): JSX.Element {
             <input
               type="file"
               accept="application/json"
-              style={{ display: 'none' }}
+              aria-label="Importer un fichier de progression"
+              className="neo-visually-hidden"
               onChange={(event) => {
                 const file = event.target.files?.[0];
+                event.target.value = '';
                 if (!file) return;
+                if (
+                  !window.confirm(
+                    'Importer ce fichier remplacera votre progression actuelle et fermera le monde et la mission en cours. Continuer ?',
+                  )
+                ) {
+                  return;
+                }
                 void file
                   .text()
                   .then((raw) =>
@@ -355,12 +359,12 @@ export function SettingsView(): JSX.Element {
 
         {report ? (
           <dl className="kv" style={{ marginTop: 'var(--neo-space-4)' }}>
-            <dt>Stockage utilise</dt>
+            <dt>Stockage utilisé</dt>
             <dd>{Math.round(report.totalBytes / 1024)} Ko</dd>
-            <dt>Liberable sans perte</dt>
+            <dt>Libérable sans perte</dt>
             <dd>{Math.round(report.reclaimableBytes / 1024)} Ko</dd>
             <dt>Support</dt>
-            <dd>{session.storageMode === 'indexeddb' ? 'IndexedDB' : 'memoire volatile'}</dd>
+            <dd>{session.storageMode === 'indexeddb' ? 'IndexedDB' : 'mémoire volatile'}</dd>
           </dl>
         ) : null}
       </section>

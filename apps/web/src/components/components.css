@@ -521,6 +521,11 @@
   bottom: var(--neo-space-3);
   transform: translateX(-50%);
   margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--neo-border-strong);
+  background: rgba(13, 17, 23, 0.86);
+  color: #e8eef4;
   font-size: var(--neo-fs-xs);
   text-align: center;
   max-width: 92%;

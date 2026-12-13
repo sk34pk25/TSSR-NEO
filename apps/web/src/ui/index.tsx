@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 /**
  * Systeme de composants de TSSR NEO.
@@ -89,8 +89,8 @@ const ETAT_LIBELLE: Record<Etat, string> = {
   neutre: '',
   encours: 'en cours',
   acquis: 'acquis',
-  attention: 'a revoir',
-  bloque: 'verrouille',
+  attention: 'à revoir',
+  bloque: 'verrouillé',
 };
 
 export function StatusChip({
@@ -171,11 +171,37 @@ interface DrawerProps {
  * pendant une intervention. La page reste visible derriere.
  */
 export function Drawer({ titre, onFermer, children }: DrawerProps): JSX.Element {
+  const fermerRef = useRef<HTMLButtonElement>(null);
+  const onFermerRef = useRef(onFermer);
+  onFermerRef.current = onFermer;
+
+  /* Echap ferme, le focus entre dans le tiroir et revient a son point de depart. */
+  useEffect(() => {
+    const precedent = document.activeElement as HTMLElement | null;
+    fermerRef.current?.focus();
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onFermerRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      precedent?.focus?.();
+    };
+  }, []);
+
   return (
-    <div className="ui-drawer" role="dialog" aria-label={titre}>
+    <div className="ui-drawer" role="dialog" aria-modal="true" aria-label={titre}>
       <div className="ui-drawer__tete">
         <strong>{titre}</strong>
-        <button type="button" className="neo-btn neo-btn--sm neo-btn--ghost" onClick={onFermer}>
+        <button
+          type="button"
+          ref={fermerRef}
+          className="neo-btn neo-btn--sm neo-btn--ghost"
+          onClick={onFermer}
+        >
           Fermer
         </button>
       </div>

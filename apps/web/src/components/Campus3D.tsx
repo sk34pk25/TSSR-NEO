@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AmbienceName } from '@tssr/audio';
 import { CampusInteraction } from './CampusInteraction.tsx';
 import { PanneauCommandes } from './PanneauCommandes.tsx';
-import { nomDeTouche, type Bindings } from '../state/controls.ts';
+import { nomDeTouche, type Bindings, type Disposition } from '../state/controls.ts';
 import {
   CAMPUS_SPAWN,
   CAMPUS_SPAWN_YAW,
@@ -33,6 +33,22 @@ interface Campus3DProps {
   developerMode?: boolean;
   /** Touches configurees par l utilisateur. */
   commandes: Bindings;
+  /** Disposition du clavier, pour nommer les touches comme elles sont gravees. */
+  disposition?: Disposition;
+  /** Presence sauvegardee a restaurer (position, orientation, mode). */
+  presenceInitiale?: {
+    area: string;
+    position: readonly [number, number, number];
+    rotationY: number;
+    cameraMode: string;
+  };
+  /** Rapporte la presence reelle pour la sauvegarde (B9). */
+  onPresence?: (presence: {
+    area: string;
+    position: [number, number, number];
+    rotationY: number;
+    cameraMode: 'first-person' | 'third-person' | 'equipment' | 'tactical' | 'network';
+  }) => void;
   /** L aide n est montree qu au premier passage dans les locaux. */
   montrerAide?: boolean;
   onAideVue?: () => void;
@@ -57,8 +73,8 @@ interface Campus3DProps {
  * cherche seulement a entrer dans une salle est une charge inutile.
  */
 const MODES: { mode: CameraMode; label: string; hint: string }[] = [
-  { mode: 'first-person', label: 'Sur place', hint: 'a hauteur des yeux, deplacement libre' },
-  { mode: 'tactical', label: 'Plan du site', hint: 'vue d ensemble, plafonds escamotes' },
+  { mode: 'first-person', label: 'Sur place', hint: 'à hauteur des yeux, déplacement libre' },
+  { mode: 'tactical', label: 'Plan du site', hint: 'vue d’ensemble, plafonds escamotés' },
 ];
 
 /**
@@ -184,6 +200,9 @@ export function Campus3D({
   reduceMotion,
   developerMode = false,
   commandes,
+  disposition = 'azerty',
+  presenceInitiale,
+  onPresence = () => undefined,
   montrerAide = false,
   onAideVue = () => undefined,
   onAmbiance = () => undefined,
@@ -198,10 +217,39 @@ export function Campus3D({
   const controllerRef = useRef<CampusCameraController>(
     (() => {
       const controleur = new CampusCameraController(CAMPUS_SPAWN, CAMPUS_SPAWN_YAW);
-      if (dernierePresence) controleur.restore(dernierePresence);
+      if (dernierePresence) {
+        controleur.restore(dernierePresence);
+      } else if (
+        presenceInitiale &&
+        (presenceInitiale.position[0] !== 0 || presenceInitiale.position[2] !== 0)
+      ) {
+        /* Reprise apres interruption : on revient ou l on etait (B9). */
+        controleur.restore({
+          position: presenceInitiale.position,
+          yaw: presenceInitiale.rotationY,
+          pitch: -0.05,
+          mode: presenceInitiale.cameraMode === 'tactical' ? 'tactical' : 'first-person',
+        });
+      }
       return controleur;
     })(),
   );
+  const onPresenceRef = useRef(onPresence);
+  onPresenceRef.current = onPresence;
+  const rapporterPresence = useCallback((controleur: CampusCameraController): void => {
+    const etat = controleur.snapshot();
+    onPresenceRef.current({
+      area: zoneAt(etat.position)?.id ?? 'lobby',
+      position: [etat.position[0], etat.position[1], etat.position[2]],
+      rotationY: etat.yaw,
+      cameraMode:
+        etat.mode === 'tactical'
+          ? 'tactical'
+          : etat.mode === 'inspection'
+            ? 'equipment'
+            : 'first-person',
+    });
+  }, []);
   const pressedRef = useRef<Set<string>>(new Set());
   /*
    * Touches memorisees entre deux images : a tres basse cadence (rendu
@@ -333,6 +381,7 @@ export function Campus3D({
     return () => {
       cancelled = true;
       dernierePresence = controleur.snapshot();
+      rapporterPresence(controleur);
       delete (window as unknown as Record<string, unknown>).__tssrMesurer;
       delete (window as unknown as Record<string, unknown>).__tssrPositionJoueur;
       rendererCree?.dispose();
@@ -348,6 +397,12 @@ export function Campus3D({
     renderer.setScene(scene);
     controllerRef.current.setColliders(scene.colliders);
   }, [scene, status]);
+
+  /* Presence rapportee toutes les 5 s : l autosave la retrouvera (B9). */
+  useEffect(() => {
+    const minuteur = setInterval(() => rapporterPresence(controllerRef.current), 5000);
+    return () => clearInterval(minuteur);
+  }, [rapporterPresence]);
 
   useEffect(() => {
     rendererRef.current?.setQuality(profile);
@@ -734,9 +789,9 @@ export function Campus3D({
               ))}
             </div>
 
-            {aPortee ? (
+            {aPortee && !ouvert ? (
               <div className="campus3d__invite" role="status">
-                <kbd>{nomDeTouche(commandes.interagir)}</kbd>
+                <kbd>{nomDeTouche(commandes.interagir, disposition)}</kbd>
                 <span>
                   {aPortee.verbe ?? 'Utiliser'} — {aPortee.label}
                 </span>
@@ -811,29 +866,31 @@ export function Campus3D({
                 terminal (run CI n°69, fenetre etroite). */}
             {aideVisible && !ouvert ? (
               <div className="campus3d__tutoriel" role="status">
-                <strong>Vous etes dans les locaux</strong>
+                <strong>Vous êtes dans les locaux</strong>
                 <dl>
                   <div>
                     <dt>
-                      {nomDeTouche(commandes.avancer)} {nomDeTouche(commandes.gauche)}{' '}
-                      {nomDeTouche(commandes.reculer)} {nomDeTouche(commandes.droite)}
+                      {nomDeTouche(commandes.avancer, disposition)}{' '}
+                      {nomDeTouche(commandes.gauche, disposition)}{' '}
+                      {nomDeTouche(commandes.reculer, disposition)}{' '}
+                      {nomDeTouche(commandes.droite, disposition)}
                     </dt>
-                    <dd>se deplacer</dd>
+                    <dd>se déplacer</dd>
                   </div>
                   <div>
-                    <dt>Fleches ou souris</dt>
+                    <dt>Flèches ou souris</dt>
                     <dd>regarder autour</dd>
                   </div>
                   <div>
-                    <dt>{nomDeTouche(commandes.interagir)}</dt>
-                    <dd>utiliser ce qu on a devant soi</dd>
+                    <dt>{nomDeTouche(commandes.interagir, disposition)}</dt>
+                    <dd>utiliser ce qu’on a devant soi</dd>
                   </div>
                   <div>
-                    <dt>{nomDeTouche(commandes.courir)}</dt>
+                    <dt>{nomDeTouche(commandes.courir, disposition)}</dt>
                     <dd>marcher plus vite</dd>
                   </div>
                   <div>
-                    <dt>Echap</dt>
+                    <dt>Échap</dt>
                     <dd>fermer</dd>
                   </div>
                 </dl>
@@ -845,15 +902,16 @@ export function Campus3D({
                     onAideVue();
                   }}
                 >
-                  J ai compris
+                  J’ai compris
                 </button>
               </div>
             ) : null}
 
             {ouvert || aideVisible ? null : (
               <p className="campus3d__help neo-dim">
-                Z Q S D pour se deplacer, fleches pour tourner la tete, Maj pour courir.
-                E pour utiliser ce qu on a devant soi. Cliquer une porte pour y entrer.
+                {disposition === 'azerty' ? 'Z Q S D' : 'W A S D'} pour se déplacer, flèches pour
+                tourner la tête, Maj pour marcher plus vite. E pour utiliser ce qu’on a devant
+                soi. Cliquer une porte pour y entrer.
               </p>
             )}
           </>
@@ -866,9 +924,9 @@ export function Campus3D({
        * atteignable au clavier, jamais reduit a un lot de consolation.
        */}
       <nav className="campus3d__wayfinding" aria-label="Zones du campus">
-        <h2 className="campus3d__wayfinding-titre">Ou aller</h2>
+        <h2 className="campus3d__wayfinding-titre">Où aller</h2>
         <p className="campus3d__wayfinding-aide neo-dim">
-          Choisir une zone ouvre son ecran. « S y rendre » vous depose sur place, dans le campus.
+          Choisir une zone ouvre son écran. « S’y rendre » vous dépose sur place, dans le campus.
         </p>
         <ul className="campus3d__zones">
           {CAMPUS_ZONES.map((zone) => (
@@ -900,7 +958,7 @@ export function Campus3D({
                 className="campus3d__aller"
                 onClick={() => seRendreDans(zone.id)}
               >
-                S y rendre
+                S’y rendre
                 <span className="neo-visually-hidden"> dans la zone {zone.name}</span>
               </button>
             </li>

@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { CourseManifest, KnowledgeEntry } from '@tssr/contracts';
 import { checkPrerequisites, isDue } from '@tssr/progression';
 import { Drawer, EmptyState, PageHeader, Section, StatusChip, type Etat } from '../ui/index.tsx';
 import { Meter } from '../components/Meter.tsx';
-import { navigate, useSession } from '../state/hooks.ts';
+import { navigate, useRoute, useSession } from '../state/hooks.ts';
+import { libelleCompetence } from '../state/labels.ts';
 
 type Nature = 'notion' | 'intervention' | 'revision';
 
@@ -22,7 +23,7 @@ interface Etape {
 const NATURE_LIBELLE: Record<Nature, string> = {
   notion: 'Notion',
   intervention: 'Intervention',
-  revision: 'Revision',
+  revision: 'Révision',
 };
 
 function texteDe(valeur: unknown, defaut = ''): string {
@@ -41,7 +42,15 @@ function texteDe(valeur: unknown, defaut = ''): string {
  */
 export function ParcoursView(): JSX.Element {
   const session = useSession();
+  const route = useRoute();
   const [ficheOuverte, setFicheOuverte] = useState<KnowledgeEntry | undefined>(undefined);
+
+  /* #/parcours/<fiche> et l alias #/connaissances/<fiche> ouvrent la fiche. */
+  useEffect(() => {
+    if (route.param === undefined) return;
+    const fiche = session.library.entry(route.param);
+    if (fiche) setFicheOuverte(fiche);
+  }, [route.param, session]);
 
   const cours: CourseManifest | undefined = session.courses[0];
 
@@ -60,7 +69,7 @@ export function ParcoursView(): JSX.Element {
           cle: `notion-${index}`,
           nature: 'notion',
           titre: texteDe(fiche?.title, pas.entryId),
-          texte: texteDe(fiche?.summary, 'Fiche de reference a lire avant d intervenir.'),
+          texte: texteDe(fiche?.summary, 'Fiche de référence à lire avant d’intervenir.'),
           etat: vue ? 'acquis' : 'neutre',
           competences: fiche?.competencies ?? [],
           ...(fiche === undefined
@@ -95,7 +104,7 @@ export function ParcoursView(): JSX.Element {
           titre: texteDe(mission?.title, pas.missionId),
           texte: texteDe(
             mission?.briefing,
-            'Une situation reelle a diagnostiquer, corriger et documenter.',
+            'Une situation réelle à diagnostiquer, corriger et documenter.',
           ),
           etat,
           competences: mission?.competencies ?? [],
@@ -105,7 +114,17 @@ export function ParcoursView(): JSX.Element {
                 action: {
                   libelle: enCours ? 'Reprendre' : releve?.completed === true ? 'Refaire' : 'Commencer',
                   executer: () => {
-                    if (!enCours) session.startMission(mission.id);
+                    if (!enCours) {
+                      if (
+                        session.tentativeEnCours() &&
+                        !window.confirm(
+                          'Une mission est en cours. En démarrer une autre abandonnera la tentative actuelle. Continuer ?',
+                        )
+                      ) {
+                        return;
+                      }
+                      session.startMission(mission.id);
+                    }
                     navigate('mission');
                   },
                 },
@@ -126,17 +145,17 @@ export function ParcoursView(): JSX.Element {
         nature: 'revision',
         titre: `Ancrer ${pas.competencyIds.length} notion${pas.competencyIds.length > 1 ? 's' : ''}`,
         texte: jamaisTravaillee
-          ? 'Disponible une fois l intervention terminee : les questions viennent de ce que vous aurez travaille.'
+          ? 'Disponible une fois l’intervention terminée : les questions viennent de ce que vous aurez travaillé.'
           : dues.length > 0
-            ? `${dues.length} notion${dues.length > 1 ? 's arrivent' : ' arrive'} a echeance de revision.`
-            : 'Rien n est du pour l instant. Cette etape reviendra d elle-meme.',
+            ? `${dues.length} notion${dues.length > 1 ? 's arrivent' : ' arrive'} à échéance de révision.`
+            : 'Rien n’est dû pour l’instant. Cette étape reviendra d’elle-même.',
         etat: jamaisTravaillee ? 'bloque' : dues.length > 0 ? 'attention' : 'acquis',
         competences: pas.competencyIds,
         ...(jamaisTravaillee
           ? {}
           : {
               action: {
-                libelle: 'Demarrer la revision',
+                libelle: 'Démarrer la révision',
                 executer: () => navigate('revision'),
               },
             }),
@@ -150,17 +169,14 @@ export function ParcoursView(): JSX.Element {
       <>
         <PageHeader
           titre="Parcours"
-          chapeau="Ce que vous apprenez, dans l ordre, et ou vous en etes."
+          chapeau="Ce que vous apprenez, dans l’ordre, et où vous en êtes."
         />
         <EmptyState
-          titre="Aucun parcours installe"
-          explication="Cette version ne contient pas encore de cours. Le laboratoire libre reste ouvert : vous y manipulez une vraie infrastructure, sans objectif impose."
+          titre="Aucun parcours installé"
+          explication="Cette version ne contient pas encore de cours. Le laboratoire libre reste ouvert : vous y manipulez une vraie infrastructure, sans objectif imposé."
           action={{
             libelle: 'Ouvrir le laboratoire libre',
-            onClick: () => {
-              session.startFreeLab();
-              navigate('laboratoire');
-            },
+            onClick: () => navigate('laboratoire'),
           }}
         />
       </>
@@ -178,14 +194,14 @@ export function ParcoursView(): JSX.Element {
         aside={
           <StatusChip
             etat={faites === etapes.length ? 'acquis' : 'encours'}
-            libelle={`${faites} etape${faites > 1 ? 's' : ''} sur ${etapes.length}`}
+            libelle={`${faites} étape${faites > 1 ? 's' : ''} sur ${etapes.length}`}
           />
         }
       >
         <Meter
           label="Avancement du parcours"
           value={etapes.length === 0 ? 0 : faites / etapes.length}
-          valueText={`${faites} etape${faites > 1 ? 's' : ''} sur ${etapes.length}`}
+          valueText={`${faites} étape${faites > 1 ? 's' : ''} sur ${etapes.length}`}
         />
       </PageHeader>
 
@@ -218,8 +234,8 @@ export function ParcoursView(): JSX.Element {
                         }
                         libelle={
                           maitrise === undefined
-                            ? id
-                            : `${id} · ${Math.round(maitrise.mastery * 100)} %`
+                            ? libelleCompetence(session, id)
+                            : `${libelleCompetence(session, id)} · ${Math.round(maitrise.mastery * 100)} %`
                         }
                       />
                     );
@@ -252,18 +268,15 @@ export function ParcoursView(): JSX.Element {
           <button
             type="button"
             className="neo-btn neo-btn--sm"
-            onClick={() => {
-              if (session.world === undefined) session.startFreeLab();
-              navigate('laboratoire');
-            }}
+            onClick={() => navigate('laboratoire')}
           >
             Ouvrir le laboratoire
           </button>
         }
       >
         <p className="parcours__texte">
-          Hors parcours, le laboratoire met a disposition la meme infrastructure sans objectif
-          impose : construire, casser, observer, recommencer.
+          Hors parcours, le laboratoire met à disposition la même infrastructure sans objectif
+          imposé : construire, casser, observer, recommencer.
         </p>
       </Section>
 

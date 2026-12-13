@@ -1,6 +1,7 @@
 import { Meter } from '../components/Meter.tsx';
 import { PrimaryAction } from '../ui/index.tsx';
 import { navigate, useSession } from '../state/hooks.ts';
+import { libelleCompetence, libelleRang } from '../state/labels.ts';
 import { nextStep } from '../state/next-step.ts';
 
 /**
@@ -24,26 +25,32 @@ export function HomeView(): JSX.Element {
    * competence visee par la prochaine etape, et la duree annoncee. Rien n est
    * invente ; quand l information n existe pas, on le dit.
    */
-  const cours = session.courses[0];
   const prochaineMission = session.missions.find(
     (mission) => !progress.missions.some((m) => m.missionId === mission.id && m.completed),
   );
-  const prochaineCompetence = prochaineMission?.competencies[0] ?? 'a determiner';
+  const premiereCompetence = prochaineMission?.competencies[0];
+  const prochaineCompetence =
+    premiereCompetence === undefined
+      ? 'à déterminer'
+      : libelleCompetence(session, premiereCompetence);
+  /* La duree de la mission elle-meme, pas celle du cours entier. */
   const tempsEstime =
-    cours === undefined ? 'non renseigne' : `environ ${Math.round(cours.estimatedHours * 60)} min`;
+    prochaineMission === undefined
+      ? 'non renseigné'
+      : `environ ${prochaineMission.estimatedMinutes} min`;
 
   return (
     <div className="accueil">
       {session.recovery !== undefined ? (
         <div className="banner banner--warning" role="alert">
           <div className="neo-grow">
-            <strong>Session precedente interrompue</strong>
+            <strong>Session précédente interrompue</strong>
             <p className="neo-muted" style={{ margin: '4px 0 0', fontSize: 'var(--neo-fs-sm)' }}>
-              Un etat coherent a ete retrouve
+              Un état cohérent a été retrouvé
               {session.recovery.source === 'checkpoint'
-                ? ' (dernier point de controle sain)'
+                ? ' (dernier point de contrôle sain)'
                 : ' (sauvegarde automatique)'}
-              . Vous pouvez reprendre exactement ou vous en etiez.
+              . Vous pouvez reprendre exactement où vous en étiez.
             </p>
           </div>
           <div className="neo-row">
@@ -70,7 +77,7 @@ export function HomeView(): JSX.Element {
         </div>
       ) : null}
 
-      <h1 className="neo-visually-hidden">Apprendre le metier, pas seulement les commandes</h1>
+      <h1 className="neo-visually-hidden">Apprendre le métier, pas seulement les commandes</h1>
 
       {/*
        * Une seule action mise en avant, et la raison qui la justifie. La raison
@@ -78,7 +85,7 @@ export function HomeView(): JSX.Element {
        */}
       <section className="accueil__suite" data-ton={etape.ton}>
         <p className="accueil__salutation">
-          Bonjour {prenom}. Vous etes technicien systemes et reseaux chez NEO Systems.
+          Bonjour {prenom}. Vous êtes technicien systèmes et réseaux chez NEO Systems.
         </p>
         <h2 className="accueil__titre">{etape.titre}</h2>
         <PrimaryAction
@@ -91,8 +98,8 @@ export function HomeView(): JSX.Element {
           secondaire={{ libelle: 'Voir mon parcours', onClick: () => navigate('parcours') }}
           detail={
             <>
-              <span>Prochaine competence : {prochaineCompetence}</span>
-              <span>Temps estime : {tempsEstime}</span>
+              <span>Prochaine compétence : {prochaineCompetence}</span>
+              <span>Temps estimé : {tempsEstime}</span>
             </>
           }
         />
@@ -102,20 +109,17 @@ export function HomeView(): JSX.Element {
         <button type="button" className="repere" onClick={() => navigate('campus')}>
           <strong>Aller au campus</strong>
           <span className="neo-muted">
-            Les locaux de NEO Systems : accueil, bureaux, salle reseau, datacenter.
+            Les locaux de NEO Systems : accueil, bureaux, salle réseau, datacenter.
           </span>
         </button>
         <button
           type="button"
           className="repere"
-          onClick={() => {
-            if (session.world === undefined) session.startFreeLab();
-            navigate('laboratoire');
-          }}
+          onClick={() => navigate('laboratoire')}
         >
           <strong>Laboratoire libre</strong>
           <span className="neo-muted">
-            Construire, casser et observer une infrastructure sans objectif impose.
+            Construire, casser et observer une infrastructure sans objectif imposé.
           </span>
         </button>
         <button
@@ -125,30 +129,30 @@ export function HomeView(): JSX.Element {
         >
           <strong>Consulter les fiches</strong>
           <span className="neo-muted">
-            La documentation de reference, consultable hors ligne et tolerante aux fautes.
+            La documentation de référence, consultable hors ligne et tolérante aux fautes.
           </span>
         </button>
       </section>
 
       <section className="accueil__etat">
-        <h2>Ou vous en etes</h2>
+        <h2>Où vous en êtes</h2>
         <div className="accueil__etat-grille">
           <div>
             <span className="neo-dim">Rang</span>
-            <strong>{progress.careerRank}</strong>
+            <strong>{libelleRang(progress.careerRank)}</strong>
           </div>
           <div>
             <span className="neo-dim">Niveau</span>
             <strong>{progress.level}</strong>
           </div>
           <div>
-            <span className="neo-dim">Interventions terminees</span>
+            <span className="neo-dim">Interventions terminées</span>
             <strong>
               {terminees} sur {session.missions.length}
             </strong>
           </div>
           <div>
-            <span className="neo-dim">Competences suivies</span>
+            <span className="neo-dim">Compétences suivies</span>
             <strong>{progress.competencies.length}</strong>
           </div>
         </div>
@@ -160,8 +164,8 @@ export function HomeView(): JSX.Element {
           />
         ) : null}
         <p className="neo-dim" style={{ fontSize: 'var(--neo-fs-sm)', margin: 0 }}>
-          Progression conservee sur cet appareil, sans compte. Les badges sont pedagogiques :
-          TSSR NEO ne delivre aucune certification ni attestation.{' '}
+          Progression conservée sur cet appareil, sans compte. Les badges sont pédagogiques :
+          TSSR NEO ne délivre aucune certification ni attestation.{' '}
           <a href="#/a-propos">Comment fonctionne la plateforme</a>
         </p>
       </section>

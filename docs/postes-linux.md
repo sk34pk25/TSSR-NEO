@@ -60,7 +60,8 @@ script de budgets (`gzipSync`) :
 | **Total**               | **~4420 Ko** | **~2500 Ko** |
 
 Enveloppe de budget retenue : **5800 Ko gzip** (mesure reelle
-~2500 Ko apres reconstruction, large marge), ajoutee au total servi
+~2500 Ko, soit environ 2,5 Mo telecharges a la premiere ouverture d un
+poste, large marge), ajoutee au total servi
 qui passe de 7900 a 13700 Ko (400 initial + 500 JS paresseux +
 3400 personnages + 3600 objets 3D + 5800 Linux).
 
@@ -76,6 +77,23 @@ telechargement local inclus. Ensuite, basculer vers un autre poste sur
 le meme Linux prend **1 a 2 s** (changement de compte, pas de
 redemarrage) : Lea, Yanis et le laboratoire libre mesures dans cette
 fourchette. A remesurer sur un poste reel, probablement plus rapide.
+
+## DHCP depuis le compte de la personne
+
+`udhcpc` exige root (socket brute, configuration d interface) : depuis le
+compte utilisateur (uid 1000) il echouait en `Operation not permitted`, et
+apres reparation du VLAN aucun bail n etait obtainable depuis le poste.
+
+Le script de preparation installe donc un equivalent de sudo cible :
+
+- `/usr/local/bin/udhcpc` (dans le `PATH` avant `/sbin`) ne sait que
+  demander un bail sur `eth0` ;
+- un assistant root (`/usr/local/lib/neo-dhcpd.sh`) recoit la demande via
+  `/tmp/neo-dhcp/` et lance le vrai `/sbin/udhcpc -i eth0 -n -q` : les
+  trames DHCP reelles partent sur le pont campus, qui repond selon l etat
+  simule (silence dans le mauvais VLAN, bail une fois le VLAN repare) ;
+- aucun droit general n est accorde : pas de setuid sur BusyBox (un lien
+  symbolique suffirait a obtenir un shell root), pas de commande arbitraire.
 
 ## Licences
 

@@ -18,27 +18,33 @@ const ETAPES: Etape[] = [
   {
     titre: 'Vous entrez chez NEO Systems',
     corps:
-      'Vous etes technicien systemes et reseaux, en poste. Les utilisateurs signalent des pannes, vous les diagnostiquez, vous les corrigez, et vous documentez ce que vous avez fait. NOVA, votre referente technique, vous accompagne sans jamais faire le travail a votre place.',
+      'Vous êtes technicien systèmes et réseaux, en poste. Les utilisateurs signalent des pannes, vous les diagnostiquez, vous les corrigez, et vous documentez ce que vous avez fait. NOVA, votre référente technique, vous accompagne sans jamais faire le travail à votre place.',
   },
   {
-    titre: 'Rien ici n est une mise en scene',
+    titre: 'Rien ici n’est une mise en scène',
     corps:
-      'L infrastructure est reellement simulee. Quand vous tapez une commande dans un terminal, elle est interpretee et elle modifie l etat du reseau. Un port laisse dans le mauvais VLAN casse vraiment la connectivite. Un objectif se valide parce que la situation est reparee, jamais parce que vous avez clique quelque part.',
+      'L’infrastructure est réellement simulée. Quand vous tapez une commande dans un terminal, elle est interprétée et elle modifie l’état du réseau. Un port laissé dans le mauvais VLAN casse vraiment la connectivité. Un objectif se valide parce que la situation est réparée, jamais parce que vous avez cliqué quelque part.',
   },
   {
-    titre: 'Quatre endroits, et c est tout',
-    corps: 'Vous ne pouvez pas vous perdre : la plateforme tient en quatre lieux.',
+    titre: 'Trois endroits, et c’est tout',
+    corps:
+      'Vous ne pouvez pas vous perdre : la barre du haut tient en trois entrées, toujours les mêmes.',
     detail: [
-      { terme: 'Accueil', explication: 'ou vous en etes, et quoi faire maintenant.' },
-      { terme: 'Apprendre', explication: 'les cours, les fiches, les revisions et vos acquis.' },
-      { terme: 'Laboratoire', explication: 'manipuler librement, sans objectif impose.' },
-      { terme: 'Campus', explication: 'les locaux de NEO Systems, a parcourir.' },
+      { terme: 'Accueil', explication: 'où vous en êtes, et quoi faire maintenant.' },
+      {
+        terme: 'Parcours',
+        explication: 'ce que vous apprenez : fiches, interventions, révisions et acquis.',
+      },
+      {
+        terme: 'NEO Systems',
+        explication: 'les locaux du campus, les équipements et les gens, à parcourir.',
+      },
     ],
   },
   {
-    titre: 'Demander de l aide, sans se faire souffler',
+    titre: 'Demander de l’aide, sans se faire souffler',
     corps:
-      'NOVA commence toujours par une question qui vous remet sur la piste. Si cela ne suffit pas, vous pouvez demander un indice explicite : il vous sera donne, et il sera compte dans votre bilan d autonomie. Chercher soi-meme n est pas puni, c est simplement mesure.',
+      'NOVA commence toujours par une question qui vous remet sur la piste. Si cela ne suffit pas, vous pouvez demander un indice explicite : il vous sera donné, et il sera compté dans votre bilan d’autonomie. Chercher soi-même n’est pas puni, c’est simplement mesuré.',
   },
 ];
 
@@ -123,7 +129,7 @@ export function Onboarding({ onTerminer }: OnboardingProps): JSX.Element {
         <div className="onboarding__entete">
           <Logo size={34} withWordmark={false} />
           <span className="neo-dim">
-            Etape {index + 1} sur {ETAPES.length}
+            Étape {index + 1} sur {ETAPES.length}
           </span>
         </div>
 
@@ -156,7 +162,7 @@ export function Onboarding({ onTerminer }: OnboardingProps): JSX.Element {
           <div className="neo-row">
             {index > 0 ? (
               <button type="button" className="neo-btn" onClick={() => setIndex(index - 1)}>
-                Precedent
+                Précédent
               </button>
             ) : null}
             <button

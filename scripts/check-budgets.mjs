@@ -32,9 +32,10 @@ const distDir = join(root, 'apps/web/dist');
  * - linux des postes : emulateur v86, BIOS et image Buildroot/BusyBox
  *   (assets/linux/, servis sous dist/assets/linux/), telecharges
  *   uniquement a la premiere ouverture d un poste, jamais precaches.
- *   Mesure reelle au 2026-12-13 : 5580,7 Ko gzip (image 5031,8 ;
+ *   Mesure reelle au 2026-12-13 : environ 2476 Ko gzip (image 1904,3 ;
  *   v86.wasm 373,9 ; libv86.js 92,5 ; seabios 65,8 ; vgabios 16,0 ;
- *   licence 0,7), d ou une enveloppe de 5800 Ko.
+ *   licences ~25), soit environ 2,5 Mo telecharges a la premiere ouverture
+ *   d un poste. Enveloppe conservee a 5800 Ko (marge pour l image).
  *
  * Total = 400 + 500 + 3400 + 3600 + 5800 = 13700 Ko.
  */

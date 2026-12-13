@@ -26,7 +26,7 @@ test.describe('agent joueur debutant', () => {
     const dialogue = page.getByRole('dialog', { name: 'Prise en main de TSSR NEO' });
     await expect(dialogue).toBeVisible();
     // Les quatre questions de l arrivee, repondues avant toute action.
-    await expect(dialogue).toContainText(/technicien systemes et reseaux/);
+    await expect(dialogue).toContainText(/technicien systèmes et réseaux/);
     await expect(dialogue.getByRole('button', { name: 'Suivant' })).toBeVisible();
   });
 
@@ -84,7 +84,7 @@ test.describe('agent joueur debutant', () => {
       }
       await expect(page.locator('main')).toBeVisible();
       await expect(
-        page.getByText(/Aucune mission en cours|Aucune competence suivie|Aucun parcours installe/),
+        page.getByText(/Aucune mission en cours|Aucune compétence suivie|Aucun parcours installé/),
         route,
       ).toHaveCount(0);
     }
@@ -112,9 +112,9 @@ test.describe('agent joueur : intervention complete', () => {
     await expect(page.getByText(/1\/6/)).toBeVisible();
 
     // 3. La console revele l ecart de configuration.
-    await page.getByRole('tab', { name: 'Console equipement' }).click();
+    await page.getByRole('tab', { name: 'Console équipement' }).click();
     const saisie = page.getByLabel(/Saisie de commande/);
-    const executer = page.getByRole('button', { name: /Executer la commande/ });
+    const executer = page.getByRole('button', { name: /Exécuter la commande/ });
     await saisie.fill('show vlan brief');
     await executer.click();
     await expect(page.getByRole('log')).toContainText('QUARANTAINE');
@@ -134,7 +134,7 @@ test.describe('agent joueur : intervention complete', () => {
     await page.getByRole('tab', { name: 'Terminal' }).click();
     await page.getByLabel('Machine cible du terminal').selectOption('sys-pc-camille');
     await page.getByLabel(/Saisie de commande/).fill('ipconfig /renew');
-    await page.getByRole('button', { name: /Executer la commande/ }).click();
+    await page.getByRole('button', { name: /Exécuter la commande/ }).click();
     await expect(page.getByRole('log')).toContainText('10.20.10.');
 
     // 6. Les objectifs se valident sur l etat, pas sur un clic.

@@ -136,9 +136,9 @@ export function scoreMission(input: ScoringInput): MissionScore {
 
 /** Libelle pedagogique du score : jamais une note officielle ni une certification. */
 export function scoreLabel(overall: number): string {
-  if (overall >= 0.9) return 'maitrise';
+  if (overall >= 0.9) return 'maîtrise';
   if (overall >= 0.75) return 'solide';
   if (overall >= 0.55) return 'en progression';
-  if (overall >= 0.35) return 'a consolider';
-  return 'a retravailler';
+  if (overall >= 0.35) return 'à consolider';
+  return 'à retravailler';
 }

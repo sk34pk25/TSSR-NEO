@@ -61,7 +61,7 @@ const TYPES: Record<string, string> = {
  *
  * Chargement strictement paresseux : rien n est reference par la page
  * d entree, donc rien n est precache par le service worker (qui ne
- * precache que le chargement initial). Les quelque 5,5 Mio compresses
+ * precache que le chargement initial). Les quelque 2,5 Mo compresses
  * ne sont telecharges qu a la premiere ouverture d un poste, puis
  * restent en cache navigateur. Voir docs/postes-linux.md.
  */

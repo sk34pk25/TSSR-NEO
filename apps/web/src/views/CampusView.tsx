@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { zoneById } from '@tssr/rendering';
-import { bindingsDe } from '../state/controls.ts';
+import { bindingsDe, dispositionDe } from '../state/controls.ts';
 import { navigate, useSession } from '../state/hooks.ts';
 
 // Le campus tridimensionnel embarque le moteur graphique : il est charge a la demande.
@@ -33,15 +33,21 @@ export function CampusView(): JSX.Element {
       <Suspense
         fallback={
           <div className="neo-card" role="status">
-            Preparation du campus...
+            Préparation du campus…
           </div>
         }
       >
         <Campus3D
           profile={session.profile}
-          reduceMotion={session.progress.preferences.accessibility.reduceMotion}
+          reduceMotion={
+            session.progress.preferences.accessibility.reduceMotion ||
+            session.capabilities.prefersReducedMotion
+          }
           developerMode={session.progress.preferences.developerMode}
           commandes={bindingsDe(session.progress.preferences)}
+          disposition={dispositionDe(session.progress.preferences)}
+          presenceInitiale={session.presence}
+          onPresence={(presence) => session.majPresence(presence)}
           montrerAide={!session.progress.preferences.campusAideVue}
           onAideVue={() => void session.updatePreferences({ campusAideVue: true })}
           onAmbiance={(ambience) => session.setCampusAmbience(ambience)}
