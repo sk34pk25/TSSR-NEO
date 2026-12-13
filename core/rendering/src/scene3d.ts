@@ -18,8 +18,21 @@ export interface MaterialSpec {
   emissive?: Vec3;
   emissiveIntensity?: number;
   opacity?: number;
-  /** Grain procedural genere par le moteur : casse les aplats des grandes surfaces. */
-  texture?: 'grain' | 'dalles' | 'parquet' | 'pelouse' | 'bitume' | 'plafond';
+  /**
+   * Motif procedural genere par le moteur : casse les aplats et porte le
+   * detail (tissage, veinage, brossage) sans geometrie supplementaire.
+   * Le motif est tuilable sans couture et repete selon la taille reelle.
+   */
+  texture?:
+    | 'grain'
+    | 'dalles'
+    | 'parquet'
+    | 'bois'
+    | 'tissu'
+    | 'metal'
+    | 'pelouse'
+    | 'bitume'
+    | 'plafond';
 }
 
 export type GeometryKind = 'box' | 'plane' | 'cylinder' | 'tube' | 'sphere';
@@ -307,7 +320,13 @@ export interface Renderer3D {
   /** Dimensions reelles d un objet, apres chargement des modeles. */
   mesurer?(nodeId: string): { largeur: number; hauteur: number; profondeur: number } | undefined;
   /** Deplace un modele pilotable et ajuste son animation en fondu. */
-  deplacerModele?(nodeId: string, position: Vec3, orientation: number, animation?: string): void;
+  deplacerModele?(
+    nodeId: string,
+    position: Vec3,
+    orientation: number,
+    animation?: string,
+    tache?: string,
+  ): void;
   dispose(): void;
 }
 

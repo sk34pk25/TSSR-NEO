@@ -23,6 +23,52 @@ export type NpcRole =
 
 export type NpcActivite = 'assis' | 'debout' | 'ronde';
 
+/**
+ * Ce que la personne est reellement en train de faire.
+ *
+ * L activite dit la posture (assis, debout, en ronde) ; la tache dit le
+ * metier du moment : accueillir derriere le comptoir, taper a son poste,
+ * brancher un cordon dans la baie, superviser les ecrans, former au
+ * laboratoire. C est elle qui pilote le cycle d animation du runtime et
+ * qu un rendu plus fin (gestes des bras, mains sur le clavier) pourra
+ * brancher sans avoir a deviner l intention depuis la seule posture.
+ * `discuter` et `pause` sont transitoires : approche du joueur, micro-arret
+ * pendant une ronde.
+ */
+export type NpcTache =
+  | 'accueillir'
+  | 'taper'
+  | 'brancher'
+  | 'verifier-baie'
+  | 'superviser'
+  | 'former'
+  | 'discuter'
+  | 'pause'
+  | 'se-deplacer';
+
+export function libelleTache(tache: NpcTache): string {
+  switch (tache) {
+    case 'accueillir':
+      return 'Accueille les visiteurs';
+    case 'taper':
+      return 'Travaille à son poste';
+    case 'brancher':
+      return 'Branche la baie de brassage';
+    case 'verifier-baie':
+      return 'Vérifie les équipements';
+    case 'superviser':
+      return 'Supervise les services';
+    case 'former':
+      return 'Anime la formation';
+    case 'discuter':
+      return 'Vous parle';
+    case 'pause':
+      return 'En pause';
+    case 'se-deplacer':
+      return 'Se déplace';
+  }
+}
+
 export interface NpcDialogue {
   /** Ce que dit le personnage quand on l aborde. */
   ouverture: string;
@@ -46,6 +92,19 @@ export interface NpcSpec {
   position: Vec3;
   orientation: number;
   activite: NpcActivite;
+  /** Tache habituelle au poste ; chaque etape d itineraire peut la remplacer. */
+  tache: NpcTache;
+  /**
+   * Phrase lancee quand le joueur s approche, avant tout dialogue.
+   *
+   * Elle interpelle sans remplacer la conversation : elle dit ce que la
+   * personne fait ou attend, et laisse la touche d interaction ouvrir le
+   * vrai dialogue. Une seule fois par approche, avec un long delai entre
+   * deux, pour ne jamais harceler quelqu un qui traverse la piece.
+   */
+  questionApproche: string;
+  /** Vitesse de marche propre, en metres par seconde ; defaut du runtime sinon. */
+  vitesseMarche?: number;
   /** Modele du registre d assets. */
   asset: string;
   /**
@@ -95,6 +154,8 @@ export interface Etape {
   /** Temps passe sur place avant de repartir, en secondes simulees. */
   pause: number;
   activite: NpcActivite;
+  /** Tache accomplie sur place a cette etape ; defaut : celle du poste. */
+  tache?: NpcTache;
   /** Orientation a l arrivee (face a la baie, a l ecran...) ; defaut : sens de marche. */
   orientation?: number;
 }
@@ -121,6 +182,8 @@ function construire(): readonly NpcSpec[] {
     position: dans('reception', -1.4, -3.65),
     orientation: 0,
     activite: 'debout',
+    tache: 'accueillir',
+    questionApproche: 'Bonjour ! Vous venez pour le ticket de la comptabilité ?',
     asset: 'personne-a',
     dialogue: {
       ouverture:
@@ -147,6 +210,9 @@ function construire(): readonly NpcSpec[] {
     position: auPoste('offices', -3.33, -0.12),
     orientation: Math.PI,
     activite: 'assis',
+    tache: 'taper',
+    questionApproche:
+      'Vous pouvez regarder ? Mon lecteur réseau a disparu depuis ce matin.',
     asset: 'personne-b',
     dialogue: {
       ouverture:
@@ -178,11 +244,14 @@ function construire(): readonly NpcSpec[] {
     position: auPoste('offices', 1.47, -0.12),
     orientation: Math.PI,
     activite: 'assis',
+    tache: 'taper',
+    questionApproche: 'Salut ! Chez moi tout marche, c’est Camille qui a le souci, non ?',
+    vitesseMarche: 1.02,
     asset: 'personne-c',
     itineraire: [
-      { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 40, activite: 'assis', orientation: Math.PI },
-      { nom: 'espace detente', point: dans('personal-space', -1.8, 0.2), pause: 16, activite: 'debout' },
-      { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 30, activite: 'assis', orientation: Math.PI },
+      { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 40, activite: 'assis', tache: 'taper', orientation: Math.PI },
+      { nom: 'espace detente', point: dans('personal-space', -1.8, 0.2), pause: 16, activite: 'debout', tache: 'pause' },
+      { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 30, activite: 'assis', tache: 'taper', orientation: Math.PI },
     ],
     dialogue: {
       ouverture:
@@ -204,6 +273,9 @@ function construire(): readonly NpcSpec[] {
     position: dans('network-room', -2.0, -2.7),
     orientation: 0,
     activite: 'ronde',
+    tache: 'brancher',
+    questionApproche: 'Salut, tu cherches un port en particulier ? Je revérifie le brassage.',
+    vitesseMarche: 1.28,
     asset: 'personne-d',
     /*
      * Une tournee de technicien reseau, pas une promenade : la salle reseau,
@@ -211,10 +283,10 @@ function construire(): readonly NpcSpec[] {
      * qui valait l origine du monde a disparu.
      */
     itineraire: [
-      { nom: 'baie de brassage', point: dans('network-room', -2.0, -2.7), pause: 14, activite: 'debout', orientation: 0 },
-      { nom: 'couloir', point: campusNavigation().pointSur([-12, 0, 0]) ?? [-12, 0, 0], pause: 3, activite: 'ronde' },
-      { nom: 'supervision', point: dans('command-center', -1.2, 3.2), pause: 10, activite: 'debout', orientation: Math.PI },
-      { nom: 'salle machine', point: dans('datacenter', 0, 3.6), pause: 12, activite: 'debout', orientation: 0 },
+      { nom: 'baie de brassage', point: dans('network-room', -2.0, -2.7), pause: 14, activite: 'debout', tache: 'brancher', orientation: 0 },
+      { nom: 'couloir', point: campusNavigation().pointSur([-12, 0, 0]) ?? [-12, 0, 0], pause: 3, activite: 'ronde', tache: 'pause' },
+      { nom: 'supervision', point: dans('command-center', -1.2, 3.2), pause: 10, activite: 'debout', tache: 'superviser', orientation: Math.PI },
+      { nom: 'salle machine', point: dans('datacenter', 0, 3.6), pause: 12, activite: 'debout', tache: 'verifier-baie', orientation: 0 },
     ],
     dialogue: {
       ouverture:
@@ -243,6 +315,8 @@ function construire(): readonly NpcSpec[] {
     position: dans('command-center', 0, -0.3),
     orientation: 0,
     activite: 'debout',
+    tache: 'superviser',
+    questionApproche: 'Vous avez du nouveau sur le poste de Camille ?',
     asset: 'personne-e',
     dialogue: {
       ouverture:
@@ -271,6 +345,8 @@ function construire(): readonly NpcSpec[] {
     position: dans('training-lab', -0.6, -2.2),
     orientation: Math.PI,
     activite: 'debout',
+    tache: 'former',
+    questionApproche: 'Vous venez pratiquer ? On commence par quelle couche ?',
     asset: 'personne-f',
     dialogue: {
       ouverture:
@@ -342,7 +418,7 @@ export function buildNpcNodes(): Piece {
       npc.asset,
       [pose],
       { kind: 'cylinder', radius: 0.28, height: 1.75 },
-      MATERIALS.tissuSiege,
+      MATERIALS.plastiqueSombre,
       {
         hauteurPrimitive: 1.75,
         sansCollider: true,

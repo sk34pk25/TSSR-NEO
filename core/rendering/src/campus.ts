@@ -1521,7 +1521,7 @@ function amenagement(zone: CampusZone): Piece {
           'cables-reseau',
           [{ position: [cx + 1.35, 0.93, cz + versCouloir * 0.75], yaw: 0.8 }],
           { kind: 'box', size: [0.6, 0.108, 0.4] },
-          MATERIALS.afficheBleue,
+          MATERIALS.plastiqueSombre,
         ),
         objet(
           `${zone.id}-tour`,
@@ -1634,7 +1634,7 @@ function amenagement(zone: CampusZone): Piece {
           'cables-reseau',
           [{ position: [cx + 3.9, 0.02, cz + versCouloir * 2.9], yaw: 1.2 }],
           { kind: 'box', size: [0.6, 0.108, 0.4] },
-          MATERIALS.afficheBleue,
+          MATERIALS.plastiqueSombre,
         ),
         objet(
           `${zone.id}-armoire`,
@@ -1780,7 +1780,7 @@ function amenagement(zone: CampusZone): Piece {
           'cables-reseau',
           [{ position: [cx + 3.1, 0.93, cz + versCouloir * 1.2], yaw: 2.1 }],
           { kind: 'box', size: [0.6, 0.108, 0.4] },
-          MATERIALS.afficheBleue,
+          MATERIALS.plastiqueSombre,
         ),
         objet(
           `${zone.id}-portable-etabli`,
@@ -2715,7 +2715,7 @@ function exterieur(minX: number, maxX: number, profondeurMax: number): Piece {
         { position: [centre - 11.0, 0, zParvis + 5.45], yaw: -0.08 },
       ],
       { kind: 'box', size: [1.75, 1.023, 0.6] },
-      MATERIALS.afficheBleue,
+      MATERIALS.plastiqueSombre,
       { sansCollider: true },
     ),
   ];

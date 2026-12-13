@@ -1,5 +1,5 @@
 import { campusNavigation } from './campus.ts';
-import { animationPour, npcs, type NpcSpec } from './npc.ts';
+import { animationPour, npcs, type NpcSpec, type NpcTache } from './npc.ts';
 import type { Vec3 } from './scene3d.ts';
 
 /**
@@ -10,15 +10,29 @@ import type { Vec3 } from './scene3d.ts';
  * progressivement vers la ou il va. Quand il arrive, il s arrete le temps
  * annonce par sa destination, puis repart.
  *
+ * Sur place, il fait sa tache : l accueil salue et repond, les postes
+ * tapent, le technicien branche puis verifie, la responsable supervise, le
+ * formateur explique. Chaque tache est un cycle de phases (animation,
+ * duree, leger ecart d orientation vers l ecran, la baie ou la salle) aux
+ * durees variees de facon deterministe, pour que personne ne boucle en
+ * metronome ni en choeur avec son voisin.
+ *
+ * Quand le joueur s approche, la personne se retourne vers lui, s arrete
+ * si elle marchait, et l interpelle une fois ; quand il s eloigne, elle
+ * reprend sa tache ou son trajet la ou elle l avait laisse.
+ *
  * Toute la logique est deterministe et sans dependance au temps reel : elle
  * recoit une duree ecoulee, ce qui la rend verifiable image par image.
  */
 
 export type EtatNpc = 'idle' | 'walking' | 'sitting' | 'interacting';
 
-/** Vitesse de marche, en metres par seconde. Un pas de promenade, pas une course. */
+/** Vitesse de marche par defaut, en metres par seconde. Une promenade, pas une course. */
 const VITESSE = 1.15;
-/** Vitesse de rotation, en radians par seconde. */
+/** Acceleration au depart et deceleration a l arrivee, en m/s2. */
+const ACCELERATION = 1.7;
+const DECELERATION = 2.4;
+/** Vitesse de rotation maximale, en radians par seconde. */
 const ROTATION = 2.6;
 /**
  * Distance a laquelle un point de passage est considere atteint.
@@ -29,17 +43,115 @@ const ROTATION = 2.6;
  * bureau au premier changement de direction.
  */
 const TOLERANCE = 0.06;
+/** Distance a laquelle on se retourne vers le joueur qui approche. */
+export const DISTANCE_APPROCHE = 3.2;
+/**
+ * Distance a laquelle on le laisse repartir a sa tache.
+ *
+ * Plus grande que la distance d approche : sans cet ecart, un joueur qui
+ * oscille autour du seuil faisait pivoter la personne a chaque image.
+ */
+const DISTANCE_REPRISE = 3.9;
+/** Duree d affichage de la question d approche, en secondes. */
+const DUREE_QUESTION = 6;
+/** Delai minimal entre deux interpellations de la meme personne. */
+const DELAI_QUESTION = 45;
+/** Ecart d orientation maximal d une personne assise qui se retourne. */
+const PIVOT_ASSIS = 0.72;
 
 export interface PresenceNpc {
   id: string;
+  nom: string;
   position: Vec3;
   orientation: number;
   etat: EtatNpc;
-  /** Nom de l animation a jouer, deduit de l etat. */
+  /**
+   * Ce que la personne fait maintenant. C est le point de branchement des
+   * gestes fins cote rendu (mains sur le clavier pour `taper`, bras vers
+   * la baie pour `brancher`...) : le runtime dit l intention, le rendu
+   * decide du geste.
+   */
+  tache: NpcTache;
+  /** Nom de l animation a jouer, deduit de la tache et de son cycle. */
   animation: string;
+  /** Vitesse instantanee en m/s : cadence de pas et fondus cote rendu. */
+  vitesse: number;
+  /** Le joueur est assez pres pour que la personne se soit retournee. */
+  approche: boolean;
+  /**
+   * Question lancee a l approche, seulement pendant sa fenetre
+   * d affichage et une fois par approche. Undefined le reste du temps.
+   */
+  questionApproche: string | undefined;
   /** Destination courante, pour l affichage en mode developpeur. */
   destination: string | undefined;
 }
+
+/** Une phase du cycle d une tache : un clip, une duree, un regard. */
+interface Phase {
+  animation: string;
+  /** Duree de base en secondes, variee de facon deterministe a chaque tour. */
+  duree: number;
+  /** Ecart d orientation par rapport a l axe de la tache (ecran, baie, salle). */
+  regard?: number;
+}
+
+/*
+ * Les cycles par tache. Les clips disponibles sont Idle, Sit, Talk, Walk et
+ * Wave : on compose avec, en alternant geste et repos pour qu une tache se
+ * lise comme un travail et pas comme une boucle d emote. `taper` reste
+ * assis : le geste des mains sur le clavier se branchera cote rendu sur la
+ * tache exposee, le cycle ne fait varier que le regard entre l ecran et le
+ * cote.
+ */
+const CYCLES: Record<NpcTache, readonly Phase[]> = {
+  accueillir: [
+    { animation: 'wave', duree: 2.4 },
+    { animation: 'idle', duree: 6 },
+    { animation: 'talk', duree: 4.5, regard: 0.35 },
+    { animation: 'idle', duree: 8, regard: -0.3 },
+  ],
+  taper: [
+    { animation: 'sit', duree: 9 },
+    { animation: 'sit', duree: 5, regard: 0.14 },
+    { animation: 'sit', duree: 11 },
+    { animation: 'sit', duree: 4, regard: -0.12 },
+  ],
+  brancher: [
+    { animation: 'idle', duree: 6 },
+    { animation: 'idle', duree: 4, regard: 0.28 },
+    { animation: 'talk', duree: 2.6, regard: -0.2 },
+    { animation: 'idle', duree: 5 },
+  ],
+  'verifier-baie': [
+    { animation: 'idle', duree: 5, regard: 0.3 },
+    { animation: 'talk', duree: 3.5 },
+    { animation: 'idle', duree: 6, regard: -0.3 },
+    { animation: 'idle', duree: 4 },
+  ],
+  superviser: [
+    { animation: 'idle', duree: 6 },
+    { animation: 'talk', duree: 4, regard: 0.32 },
+    { animation: 'idle', duree: 5, regard: -0.32 },
+    { animation: 'idle', duree: 7 },
+  ],
+  former: [
+    { animation: 'talk', duree: 6 },
+    { animation: 'idle', duree: 3.5, regard: 0.4 },
+    { animation: 'talk', duree: 5, regard: -0.35 },
+    { animation: 'idle', duree: 5 },
+  ],
+  discuter: [
+    { animation: 'talk', duree: 4 },
+    { animation: 'idle', duree: 3 },
+  ],
+  pause: [
+    { animation: 'idle', duree: 7 },
+    { animation: 'talk', duree: 3, regard: 0.3 },
+    { animation: 'idle', duree: 6, regard: -0.25 },
+  ],
+  'se-deplacer': [{ animation: 'walk', duree: 1 }],
+};
 
 interface Interne {
   spec: NpcSpec;
@@ -58,18 +170,93 @@ interface Interne {
   engage: boolean;
   /** Echecs consecutifs de deplacement, avant de renoncer a la destination. */
   blocages: number;
+  /** Tache sur place (hors marche, approche et micro-pause). */
+  tache: NpcTache;
+  /** Axe de la tache : face au poste, a la baie, a l ecran, a la salle. */
+  orientationTache: number;
+  /** Phase courante du cycle de la tache, et temps restant dedans. */
+  phase: number;
+  phaseRestante: number;
+  /** Tours de cycle ecoules : graine des durees variees. */
+  tours: number;
+  /** Animation a jouer maintenant. */
+  animation: string;
+  /** Vitesse instantanee, en m/s. */
+  vitesse: number;
+  /** Le joueur est dans le rayon d approche. */
+  approche: boolean;
+  /** Temps d affichage restant de la question d approche. */
+  questionRestante: number;
+  /** Temps restant avant de pouvoir interpeller a nouveau. */
+  delaiQuestion: number;
+  /** Micro-arret en cours de ronde, en secondes restantes. */
+  microPause: number;
+  /** Distance parcourue depuis le dernier micro-arret. */
+  depuisPause: number;
+  /** Graine deterministe propre a la personne (durees, micro-arrets). */
+  graine: number;
+  /**
+   * Posture reelle maintenant. Distincte de l activite du poste : Thomas
+   * est assis a son bureau mais debout a l espace detente, et c est la
+   * posture du moment qui decide si l on pivote sur sa chaise ou si l on
+   * se retourne entierement vers le joueur.
+   */
+  postureAssise: boolean;
 }
 
 function distancePlane(a: Vec3, b: Vec3): number {
   return Math.hypot(b[0] - a[0], b[2] - a[2]);
 }
 
-/** Rapproche un angle d un autre par le plus court chemin. */
-function tournerVers(courant: number, voulu: number, pas: number): number {
+/** Ecart signe entre deux angles, par le plus court chemin. */
+function ecartAngle(courant: number, voulu: number): number {
   let ecart = ((voulu - courant + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (ecart < -Math.PI) ecart += Math.PI * 2;
+  return ecart;
+}
+
+/**
+ * Rapproche un angle d un autre par le plus court chemin, en ralentissant
+ * a l arrivee : un demi-tour a vitesse constante puis un arret sec se lit
+ * comme un robot ; l approche douce se lit comme quelqu un qui se retourne.
+ */
+function tournerVers(courant: number, voulu: number, delta: number): number {
+  const ecart = ecartAngle(courant, voulu);
+  const douceur = Math.min(1, Math.max(0.3, Math.abs(ecart) * 1.6));
+  const pas = ROTATION * douceur * delta;
   if (Math.abs(ecart) <= pas) return voulu;
   return courant + Math.sign(ecart) * pas;
+}
+
+/** Graine stable derivee de l identifiant : meme personne, memes variations. */
+function graineDe(id: string): number {
+  let graine = 0;
+  for (let index = 0; index < id.length; index += 1) {
+    graine = (graine * 31 + id.charCodeAt(index)) % 9973;
+  }
+  return graine;
+}
+
+/**
+ * Duree reelle d une phase : la base, modulee entre 75 % et 130 % selon la
+ * personne et le tour de cycle. Deterministe, donc verifiable, mais jamais
+ * deux fois le meme rythme.
+ */
+function dureePhase(gens: Interne, phase: Phase): number {
+  const variation = ((gens.graine + gens.tours * 37 + gens.phase * 11) % 56) / 100;
+  return phase.duree * (0.75 + variation);
+}
+
+/** Repart au debut du cycle d une tache, axe compris. */
+function commencerTache(gens: Interne, tache: NpcTache, orientation: number): void {
+  gens.tache = tache;
+  gens.orientationTache = orientation;
+  gens.phase = 0;
+  gens.tours += 1;
+  const phase = CYCLES[tache][0] as Phase;
+  gens.phaseRestante = dureePhase(gens, phase);
+  gens.animation = phase.animation;
+  gens.orientationVoulue = orientation + (phase.regard ?? 0);
 }
 
 export class NpcRuntime {
@@ -77,14 +264,15 @@ export class NpcRuntime {
 
   constructor(liste: readonly NpcSpec[] = npcs()) {
     const navigation = campusNavigation();
-    this.gens = liste.map((spec) => {
+    this.gens = liste.map((spec, rang) => {
       // Une personne assise occupe une chaise, qui est un obstacle : la
       // ramener sur le sol marchable la sortirait de son bureau.
       const sur =
         spec.activite === 'assis'
           ? spec.position
           : (navigation.pointSur(spec.position) ?? spec.position);
-      return {
+      const premiere = spec.itineraire?.[0];
+      const gens: Interne = {
         spec,
         position: sur,
         orientation: spec.orientation,
@@ -102,37 +290,94 @@ export class NpcRuntime {
          * l allee d entree des Bureaux en sens inverse du visiteur, masquant
          * l invite de son poste (runs CI n°67 a 69).
          */
-        attente: (spec.itineraire?.[0]?.pause ?? 0) + 2 + liste.indexOf(spec) * 1.7,
+        attente: (premiere?.pause ?? 0) + 2 + rang * 1.7,
         dernierPointSur: sur,
         blocages: 0,
         engage: false,
+        tache: premiere?.tache ?? spec.tache,
+        orientationTache: premiere?.orientation ?? spec.orientation,
+        phase: 0,
+        phaseRestante: 0,
+        tours: 0,
+        animation: 'idle',
+        vitesse: 0,
+        approche: false,
+        questionRestante: 0,
+        delaiQuestion: 0,
+        microPause: 0,
+        depuisPause: 0,
+        graine: graineDe(spec.id),
+        postureAssise: spec.activite === 'assis',
       };
+      commencerTache(gens, gens.tache, gens.orientationTache);
+      /*
+       * On entre dans le cycle en cours de route, a un endroit different
+       * pour chacun : au montage, personne ne doit saluer, parler ou
+       * regarder de cote en choeur.
+       */
+      const cycle = CYCLES[gens.tache];
+      gens.phase = rang % cycle.length;
+      const phase = cycle[gens.phase] as Phase;
+      gens.animation = phase.animation;
+      gens.phaseRestante = dureePhase(gens, phase) * (0.4 + (rang % 5) * 0.15);
+      gens.orientationVoulue = gens.orientationTache + (phase.regard ?? 0);
+      gens.orientation = gens.orientationVoulue;
+      return gens;
     });
   }
 
-  /** Avance la vie du campus d une duree donnee, en secondes. */
-  avancer(secondes: number): void {
+  /**
+   * Avance la vie du campus d une duree donnee, en secondes.
+   *
+   * `joueur` est la position courante du joueur quand elle a un sens
+   * (vue sur place) ; sans elle, personne ne se retourne ni n interpelle.
+   */
+  avancer(secondes: number, joueur?: Vec3): void {
     const navigation = campusNavigation();
     const delta = Math.min(0.25, Math.max(0, secondes));
 
     for (const gens of this.gens) {
       const etapes = gens.spec.itineraire ?? [];
-      gens.orientation = tournerVers(gens.orientation, gens.orientationVoulue, ROTATION * delta);
+      gens.delaiQuestion = Math.max(0, gens.delaiQuestion - delta);
+      gens.questionRestante = Math.max(0, gens.questionRestante - delta);
+      this.surveillerApproche(gens, joueur);
+      gens.orientation = tournerVers(gens.orientation, gens.orientationVoulue, delta);
+
       // En conversation, on reste : avant, `engager` etait ecrase a chaque
       // image pour les personnages sans itineraire, et un assis se relevait.
       if (gens.engage) {
         gens.etat = 'interacting';
+        gens.vitesse = 0;
+        gens.animation = gens.postureAssise ? 'sit' : 'talk';
         continue;
       }
 
-      // Un personnage sans itineraire reste a son poste.
+      // Le joueur est la : on lui fait face et on l ecoute, tache en suspens.
+      if (gens.approche) {
+        this.resterFaceAuJoueur(gens, delta);
+        continue;
+      }
+
+      // Un personnage sans itineraire reste a son poste, a sa tache.
       if (etapes.length < 2) {
         gens.etat = gens.spec.activite === 'assis' ? 'sitting' : 'idle';
+        this.avancerCycle(gens, delta);
         continue;
       }
 
       if (gens.attente > 0) {
         gens.attente -= delta;
+        this.avancerCycle(gens, delta);
+        continue;
+      }
+
+      // Micro-arret en cours de ronde : on regarde autour, puis on repart.
+      if (gens.microPause > 0) {
+        gens.microPause -= delta;
+        gens.vitesse = 0;
+        gens.etat = 'idle';
+        gens.animation = 'idle';
+        if (gens.microPause <= 0) gens.depuisPause = 0;
         continue;
       }
 
@@ -148,6 +393,7 @@ export class NpcRuntime {
            */
           gens.position = gens.dernierPointSur;
           gens.attente = 4;
+          gens.vitesse = 0;
           continue;
         }
         /*
@@ -160,79 +406,14 @@ export class NpcRuntime {
         }
         gens.chemin = trace;
         gens.indexChemin = 0;
+        gens.postureAssise = false;
         gens.etat = 'walking';
+        gens.animation = 'walk';
         gens.etape = (gens.etape + 1) % etapes.length;
         continue;
       }
 
-      const cible = gens.chemin[gens.indexChemin];
-      if (!cible) {
-        gens.chemin = [];
-        continue;
-      }
-
-      const reste = distancePlane(gens.position, cible);
-      if (reste <= TOLERANCE) {
-        // On se recale exactement sur le point : sans cela, l ecart residuel
-        // s accumule d un segment a l autre et finit par sortir du couloir sur.
-        gens.position = [cible[0], gens.position[1], cible[2]];
-        gens.indexChemin += 1;
-        if (gens.indexChemin >= gens.chemin.length) {
-          const arrivee = etapes[gens.etape];
-          gens.chemin = [];
-          gens.attente = arrivee?.pause ?? 6;
-          gens.etat = arrivee?.activite === 'assis' ? 'sitting' : 'idle';
-          if (arrivee?.orientation !== undefined) {
-            gens.orientationVoulue = arrivee.orientation;
-          }
-          gens.dernierPointSur = gens.position;
-        }
-        continue;
-      }
-
-      const avance = Math.min(VITESSE * delta, reste);
-      const nouvelle: Vec3 = [
-        gens.position[0] + ((cible[0] - gens.position[0]) / reste) * avance,
-        gens.position[1],
-        gens.position[2] + ((cible[2] - gens.position[2]) / reste) * avance,
-      ];
-
-      /*
-       * Verification a chaque pas : aucun deplacement ne quitte le marchable.
-       *
-       * En cas de refus, on ne renvoie pas la personne en arriere : la ramener
-       * a son dernier point sur produisait un recul visible, et elle repartait
-       * aussitot pour rebuter au meme endroit. On recalcule simplement un
-       * chemin depuis la ou elle se trouve, qui est un endroit valide.
-       */
-      /*
-       * On accepte aussi un pas dont le point de depart n est pas praticable :
-       * c est le cas de quelqu un qui se leve de sa chaise. Le refuser aurait
-       * oblige a le replacer d un bond sur le sol, ce qui se voit.
-       */
-      if (navigation.estMarchable(nouvelle) || !navigation.estMarchable(gens.position)) {
-        gens.position = nouvelle;
-        if (navigation.estMarchable(nouvelle)) gens.dernierPointSur = nouvelle;
-        gens.blocages = 0;
-      } else {
-        gens.chemin = [];
-        gens.blocages += 1;
-        if (gens.blocages >= 3) {
-          // Trois echecs de suite : la destination est hors d atteinte, on
-          // repose la personne a son dernier endroit sur et on passe a la suite.
-          gens.position = gens.dernierPointSur;
-          gens.blocages = 0;
-          gens.attente = 3;
-          gens.etat = 'idle';
-        }
-        continue;
-      }
-
-      gens.orientationVoulue = Math.atan2(
-        cible[0] - gens.position[0],
-        cible[2] - gens.position[2],
-      );
-      gens.etat = 'walking';
+      this.marcher(gens, delta);
     }
   }
 
@@ -240,10 +421,25 @@ export class NpcRuntime {
   presences(): PresenceNpc[] {
     return this.gens.map((gens) => ({
       id: gens.spec.id,
+      nom: gens.spec.nom,
       position: gens.position,
       orientation: gens.orientation,
       etat: gens.etat,
-      animation: animationDeLEtat(gens.etat, gens.spec),
+      tache:
+        gens.engage || gens.approche
+          ? 'discuter'
+          : gens.microPause > 0
+            ? 'pause'
+            : gens.chemin.length > 0
+              ? 'se-deplacer'
+              : gens.tache,
+      animation: gens.animation,
+      vitesse: gens.vitesse,
+      approche: gens.approche,
+      questionApproche:
+        gens.approche && gens.questionRestante > 0
+          ? gens.spec.questionApproche
+          : undefined,
       destination: gens.spec.itineraire?.[gens.etape]?.nom,
     }));
   }
@@ -256,16 +452,263 @@ export class NpcRuntime {
     if (engage) {
       gens.etat = 'interacting';
       gens.chemin = [];
+      gens.vitesse = 0;
+      // La question d approche a fait son office : le dialogue prend le relais.
+      gens.questionRestante = 0;
       // On ne s en va pas au milieu d une phrase.
       gens.attente = Math.max(gens.attente, 6);
     } else if (gens.etat === 'interacting') {
-      // On reprend l activite du poste : un assis reste assis.
-      gens.etat = gens.spec.activite === 'assis' ? 'sitting' : 'idle';
+      // On reprend la posture du moment : un assis reste assis.
+      gens.etat = gens.postureAssise ? 'sitting' : 'idle';
+      commencerTache(gens, gens.tache, gens.orientationTache);
+    }
+  }
+
+  /**
+   * Detecte l arrivee et le depart du joueur, et prepare le retournement.
+   *
+   * L interpellation n a lieu qu a l entree dans le rayon, et seulement si
+   * le delai depuis la precedente est ecoule : traverser dix fois la piece
+   * ne doit pas valoir dix salutations.
+   */
+  private surveillerApproche(gens: Interne, joueur: Vec3 | undefined): void {
+    if (joueur === undefined) {
+      if (gens.approche) this.reprendre(gens);
+      gens.approche = false;
+      gens.questionRestante = 0;
+      return;
+    }
+    const distance = distancePlane(gens.position, joueur);
+    if (!gens.approche && distance <= DISTANCE_APPROCHE) {
+      gens.approche = true;
+      if (gens.delaiQuestion <= 0 && !gens.engage) {
+        gens.questionRestante = DUREE_QUESTION;
+        gens.delaiQuestion = DELAI_QUESTION;
+      }
+    } else if (gens.approche && distance > DISTANCE_REPRISE) {
+      gens.approche = false;
+      gens.questionRestante = 0;
+      this.reprendre(gens);
+    }
+    if (gens.approche || gens.engage) {
+      const versJoueur = Math.atan2(
+        joueur[0] - gens.position[0],
+        joueur[2] - gens.position[2],
+      );
+      gens.orientationVoulue = this.assis(gens)
+        ? gens.orientationTache +
+          Math.max(
+            -PIVOT_ASSIS,
+            Math.min(PIVOT_ASSIS, ecartAngle(gens.orientationTache, versJoueur)),
+          )
+        : versJoueur;
+    }
+  }
+
+  /** La personne est-elle assise maintenant (pas seulement a son poste) ? */
+  private assis(gens: Interne): boolean {
+    return gens.postureAssise;
+  }
+
+  /**
+   * Face au joueur : on s arrete en douceur si l on marchait, on parle, et
+   * l accueil salue de la main le temps de sa question. Une personne assise
+   * pivote sur sa chaise sans se lever.
+   */
+  private resterFaceAuJoueur(gens: Interne, delta: number): void {
+    if (this.assis(gens)) {
+      gens.etat = 'sitting';
+      gens.animation = 'sit';
+      gens.vitesse = 0;
+      return;
+    }
+    gens.etat = 'idle';
+    gens.animation =
+      gens.tache === 'accueillir' && gens.questionRestante > DUREE_QUESTION - 2.2
+        ? 'wave'
+        : 'talk';
+    // Glissement d arret : quelques dizaines de centimetres en decelerant,
+    // plutot qu un gel net en pleine foulee.
+    if (gens.chemin.length > 0 && gens.vitesse > 0.05) {
+      const cible = gens.chemin[gens.indexChemin];
+      if (cible) {
+        const reste = distancePlane(gens.position, cible);
+        const avance = Math.min(gens.vitesse * delta, reste);
+        if (reste > 0) {
+          gens.position = [
+            gens.position[0] + ((cible[0] - gens.position[0]) / reste) * avance,
+            gens.position[1],
+            gens.position[2] + ((cible[2] - gens.position[2]) / reste) * avance,
+          ];
+        }
+      }
+      gens.vitesse = Math.max(0, gens.vitesse - DECELERATION * delta);
+    } else {
+      gens.vitesse = 0;
+    }
+  }
+
+  /** Le joueur s est eloigne : retour a l axe de la tache ou au trajet. */
+  private reprendre(gens: Interne): void {
+    if (gens.chemin.length > 0) {
+      const cible = gens.chemin[gens.indexChemin];
+      if (cible) {
+        gens.orientationVoulue = Math.atan2(
+          cible[0] - gens.position[0],
+          cible[2] - gens.position[2],
+        );
+      }
+      gens.etat = 'walking';
+      gens.animation = 'walk';
+    } else {
+      const phase = CYCLES[gens.tache][gens.phase] as Phase;
+      gens.orientationVoulue = gens.orientationTache + (phase.regard ?? 0);
+      gens.animation = phase.animation;
+      gens.etat = this.assis(gens) ? 'sitting' : 'idle';
+    }
+  }
+
+  /** Fait tourner le cycle de la tache en cours. */
+  private avancerCycle(gens: Interne, delta: number): void {
+    gens.vitesse = 0;
+    gens.phaseRestante -= delta;
+    if (gens.phaseRestante > 0) return;
+    const cycle = CYCLES[gens.tache];
+    gens.phase += 1;
+    if (gens.phase >= cycle.length) {
+      gens.phase = 0;
+      gens.tours += 1;
+    }
+    const phase = cycle[gens.phase] as Phase;
+    gens.phaseRestante = dureePhase(gens, phase);
+    gens.animation = phase.animation;
+    gens.orientationVoulue = gens.orientationTache + (phase.regard ?? 0);
+  }
+
+  /** Un pas de marche le long du chemin, avec elan, freinage et micro-arrets. */
+  private marcher(gens: Interne, delta: number): void {
+    const navigation = campusNavigation();
+    const cible = gens.chemin[gens.indexChemin];
+    if (!cible) {
+      gens.chemin = [];
+      return;
+    }
+
+    const reste = distancePlane(gens.position, cible);
+    if (reste <= TOLERANCE) {
+      // On se recale exactement sur le point : sans cela, l ecart residuel
+      // s accumule d un segment a l autre et finit par sortir du couloir sur.
+      gens.position = [cible[0], gens.position[1], cible[2]];
+      gens.indexChemin += 1;
+      if (gens.indexChemin >= gens.chemin.length) {
+        const arrivee = gens.spec.itineraire?.[gens.etape];
+        gens.chemin = [];
+        gens.attente = arrivee?.pause ?? 6;
+        gens.postureAssise = arrivee?.activite === 'assis';
+        gens.etat = gens.postureAssise ? 'sitting' : 'idle';
+        gens.vitesse = 0;
+        gens.depuisPause = 0;
+        commencerTache(
+          gens,
+          arrivee?.tache ?? gens.spec.tache,
+          arrivee?.orientation ?? gens.orientationVoulue,
+        );
+        gens.dernierPointSur = gens.position;
+      }
+      return;
+    }
+
+    /*
+     * Vitesse visee : le rythme propre de la personne, borne par le freinage
+     * qu il reste a faire avant la destination et par le prochain virage.
+     * On ne demarre plus a pleine vitesse et on ne s arrete plus net.
+     */
+    const vitesseMax = gens.spec.vitesseMarche ?? VITESSE;
+    let resteTotal = reste;
+    for (let index = gens.indexChemin + 1; index < gens.chemin.length; index += 1) {
+      const a = gens.chemin[index - 1] as Vec3;
+      const b = gens.chemin[index] as Vec3;
+      resteTotal += distancePlane(a, b);
+    }
+    let visee = Math.min(vitesseMax, Math.sqrt(2 * DECELERATION * resteTotal));
+    const suivante = gens.chemin[gens.indexChemin + 1];
+    if (suivante && reste < 0.9) {
+      const cap = Math.atan2(cible[0] - gens.position[0], cible[2] - gens.position[2]);
+      const capSuivant = Math.atan2(suivante[0] - cible[0], suivante[2] - cible[2]);
+      if (Math.abs(ecartAngle(cap, capSuivant)) > 0.9) {
+        visee = Math.min(visee, 0.55);
+      }
+    }
+    // Un minimum pour ne jamais ramper sans atteindre le point.
+    visee = Math.max(visee, 0.22);
+    gens.vitesse =
+      gens.vitesse < visee
+        ? Math.min(visee, gens.vitesse + ACCELERATION * delta)
+        : Math.max(visee, gens.vitesse - DECELERATION * delta);
+
+    const avance = Math.min(gens.vitesse * delta, reste);
+    const nouvelle: Vec3 = [
+      gens.position[0] + ((cible[0] - gens.position[0]) / reste) * avance,
+      gens.position[1],
+      gens.position[2] + ((cible[2] - gens.position[2]) / reste) * avance,
+    ];
+
+    /*
+     * Verification a chaque pas : aucun deplacement ne quitte le marchable.
+     *
+     * En cas de refus, on ne renvoie pas la personne en arriere : la ramener
+     * a son dernier point sur produisait un recul visible, et elle repartait
+     * aussitot pour rebuter au meme endroit. On recalcule simplement un
+     * chemin depuis la ou elle se trouve, qui est un endroit valide.
+     */
+    /*
+     * On accepte aussi un pas dont le point de depart n est pas praticable :
+     * c est le cas de quelqu un qui se leve de sa chaise. Le refuser aurait
+     * oblige a le replacer d un bond sur le sol, ce qui se voit.
+     */
+    if (navigation.estMarchable(nouvelle) || !navigation.estMarchable(gens.position)) {
+      gens.position = nouvelle;
+      if (navigation.estMarchable(nouvelle)) gens.dernierPointSur = nouvelle;
+      gens.blocages = 0;
+      gens.depuisPause += avance;
+    } else {
+      gens.chemin = [];
+      gens.vitesse = 0;
+      gens.blocages += 1;
+      if (gens.blocages >= 3) {
+        // Trois echecs de suite : la destination est hors d atteinte, on
+        // repose la personne a son dernier endroit sur et on passe a la suite.
+        gens.position = gens.dernierPointSur;
+        gens.blocages = 0;
+        gens.attente = 3;
+        gens.etat = 'idle';
+        gens.animation = 'idle';
+      }
+      return;
+    }
+
+    gens.orientationVoulue = Math.atan2(
+      cible[0] - gens.position[0],
+      cible[2] - gens.position[2],
+    );
+    gens.etat = 'walking';
+    gens.animation = 'walk';
+
+    /*
+     * Micro-arret : sur un long trajet, on s arrete une seconde ou deux,
+     * le temps de regarder autour, plutot que de filer d une traite comme
+     * un automate. Jamais pres de l arrivee, jamais deux fois au meme
+     * endroit d un tour a l autre.
+     */
+    const seuilPause = 13 + (gens.graine % 7);
+    if (gens.depuisPause > seuilPause && resteTotal > 5) {
+      gens.microPause = 1.2 + (gens.graine % 5) * 0.25;
+      gens.orientationVoulue += gens.graine % 2 === 0 ? 0.55 : -0.55;
     }
   }
 }
 
-/** Animation correspondant a l etat courant. */
+/** Animation correspondant a l etat courant, hors cycle de tache. */
 export function animationDeLEtat(etat: EtatNpc, spec: NpcSpec): string {
   if (etat === 'walking') return 'walk';
   if (etat === 'sitting') return 'sit';

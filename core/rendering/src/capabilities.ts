@@ -75,20 +75,32 @@ export interface QualityProfile {
   shadows: boolean;
   /**
    * Distance de rendu relative, 0..1. Lue par le moteur : elle fixe le plan
-   * lointain, le brouillard et le rayon de chargement des modeles detailles.
+   * lointain et le brouillard. Le chargement des modeles est priorise par
+   * proximite mais n est plus interdit au-dela d un rayon (hors palier
+   * logiciel, ou le rayon reste un garde-fou mesure).
    */
   drawDistance: number;
   /**
-   * Nombre maximal de clones de modeles importes dans une scene, tous noeuds
-   * confondus. Au-dela, la primitive de repli reste visible : rien ne
-   * disparait, seule la silhouette detaillee est rationnee, en commencant
-   * par les objets les plus proches de la camera.
+   * Nombre maximal de clones de modeles **animes** dans une scene.
    *
-   * Les instances du gros oeuvre ne sont **jamais** rationnees : un plafond
-   * sur les instances tronquait les murs eux-memes sur les machines faibles
-   * (audit 2026-12-13, G1). Une instance de boite coute douze triangles.
+   * Les modeles statiques ne sont plus clones : chaque sous-maillage est
+   * instancie une fois pour tous ses emplacements, donc le budget ne les
+   * rationne plus et aucun objet du decor ne retombe sur sa primitive
+   * faute de budget. Seuls les personnages animes, qui ont besoin d un
+   * squelette par exemplaire, consomment ce plafond.
    */
   maxModelesClones: number;
+  /**
+   * Vrai quand aucun pilote graphique ne dessine (SwiftShader, llvmpipe) :
+   * le processeur fait tout. Ce drapeau, et non le nom du profil, decide
+   * des allegements qui coutent cher en logiciel mais peu sur un vrai GPU
+   * (anticrenelage, anisotropie, chargement complet du decor).
+   */
+  renduLogiciel: boolean;
+  /** Anticrenelage materiel demande au montage du contexte WebGL. */
+  antialias: boolean;
+  /** Anisotropie des textures, importees comme procedurales. */
+  anisotropie: number;
   /** Echelle des textures procedurales, lue par le moteur. */
   textureScale: number;
   ambientParticles: boolean;
@@ -100,10 +112,16 @@ export interface QualityProfile {
 export const QUALITY_PROFILES: Record<Exclude<GraphicsQuality, 'auto'>, QualityProfile> = {
   performance: {
     quality: 'performance',
-    pixelRatio: 1,
+    // Sur un vrai GPU, 1,25 et l anticrenelage coutent peu et suppriment
+    // l essentiel du scintillement des aretes en mouvement ; le palier
+    // logiciel ci-dessous garde ses valeurs basses, inchangees.
+    pixelRatio: 1.25,
     shadows: false,
     drawDistance: 0.5,
     maxModelesClones: 240,
+    renduLogiciel: false,
+    antialias: true,
+    anisotropie: 4,
     textureScale: 0.5,
     ambientParticles: false,
     targetFps: 30,
@@ -114,6 +132,9 @@ export const QUALITY_PROFILES: Record<Exclude<GraphicsQuality, 'auto'>, QualityP
     shadows: true,
     drawDistance: 0.75,
     maxModelesClones: 420,
+    renduLogiciel: false,
+    antialias: true,
+    anisotropie: 8,
     textureScale: 0.75,
     ambientParticles: false,
     targetFps: 60,
@@ -124,6 +145,9 @@ export const QUALITY_PROFILES: Record<Exclude<GraphicsQuality, 'auto'>, QualityP
     shadows: true,
     drawDistance: 1,
     maxModelesClones: 900,
+    renduLogiciel: false,
+    antialias: true,
+    anisotropie: 8,
     textureScale: 1,
     ambientParticles: true,
     targetFps: 60,
@@ -134,24 +158,35 @@ export const QUALITY_PROFILES: Record<Exclude<GraphicsQuality, 'auto'>, QualityP
     shadows: true,
     drawDistance: 1,
     maxModelesClones: 1800,
+    renduLogiciel: false,
+    antialias: true,
+    anisotropie: 8,
     textureScale: 1,
     ambientParticles: true,
     targetFps: 60,
   },
 };
 
+/** Le pilote annonce est-il un rendu purement logiciel, sans GPU ? */
+export function estRenduLogiciel(capabilities: RenderCapabilities): boolean {
+  return /swiftshader|llvmpipe|software/i.test(capabilities.rendererName ?? '');
+}
+
 /** Profil deduit des capacites reelles de la machine. */
 export function autoProfile(capabilities: RenderCapabilities): QualityProfile {
   // Rendu purement logiciel (SwiftShader, llvmpipe) : aucun pilote graphique,
   // le processeur dessine tout. Sans allegement franc, la scene detaillee
   // sature le fil principal et l interface ne repond plus, clics compris.
-  if (/swiftshader|llvmpipe|software/i.test(capabilities.rendererName ?? '')) {
+  if (estRenduLogiciel(capabilities)) {
     return {
       ...QUALITY_PROFILES.performance,
       pixelRatio: 0.4,
       targetFps: 15,
       maxModelesClones: 80,
       drawDistance: 0.35,
+      renduLogiciel: true,
+      antialias: false,
+      anisotropie: 1,
     };
   }
   const cores = capabilities.cores ?? 4;
@@ -169,9 +204,19 @@ export function resolveProfile(
   capabilities: RenderCapabilities,
 ): QualityProfile {
   const profile = setting === 'auto' ? autoProfile(capabilities) : QUALITY_PROFILES[setting];
+  /*
+   * Le drapeau logiciel suit la machine, pas le reglage : un profil
+   * « performance » choisi a la main sur SwiftShader ne doit ni activer
+   * l anticrenelage ni relever l anisotropie, sinon le premier montage
+   * (avant lecture des preferences) paie plein tarif en logiciel.
+   */
+  const logiciel = estRenduLogiciel(capabilities);
   return {
     ...profile,
     automatique: setting === 'auto',
+    renduLogiciel: logiciel,
+    antialias: profile.antialias && !logiciel,
+    anisotropie: logiciel ? 1 : profile.anisotropie,
     pixelRatio: Math.min(profile.pixelRatio, capabilities.devicePixelRatio || 1),
     ambientParticles: profile.ambientParticles && !capabilities.prefersReducedMotion,
   };
@@ -196,6 +241,10 @@ export function degradeProfile(profile: QualityProfile): QualityProfile | undefi
   return {
     ...QUALITY_PROFILES[next],
     pixelRatio: Math.min(QUALITY_PROFILES[next].pixelRatio, profile.pixelRatio),
+    // Degrader ne doit jamais rallumer ce que le palier logiciel a eteint.
+    renduLogiciel: profile.renduLogiciel,
+    antialias: QUALITY_PROFILES[next].antialias && !profile.renduLogiciel,
+    anisotropie: Math.min(QUALITY_PROFILES[next].anisotropie, profile.anisotropie),
     automatique: profile.automatique,
   };
 }

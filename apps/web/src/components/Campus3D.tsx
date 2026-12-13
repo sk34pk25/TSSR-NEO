@@ -276,6 +276,15 @@ export function Campus3D({
   const [aPortee, setAPortee] = useState<InteractiveSpec | undefined>(undefined);
   const aPorteeRef = useRef<InteractiveSpec | undefined>(undefined);
   const [ouvert, setOuvert] = useState<InteractiveSpec | undefined>(undefined);
+  /*
+   * Interpellation d approche : la personne vers laquelle on vient de
+   * marcher se retourne et lance une phrase, avant tout dialogue. Distincte
+   * de l invite de touche, elle ne demande rien et s efface toute seule.
+   */
+  const [bulleApproche, setBulleApproche] = useState<
+    { id: string; nom: string; question: string } | undefined
+  >(undefined);
+  const bulleApprocheRef = useRef<string | undefined>(undefined);
   const zoneOccupeeRef = useRef<string | undefined>(undefined);
   /*
    * La boucle de rendu ne doit jamais redemarrer parce qu un rappel a change
@@ -450,7 +459,16 @@ export function Campus3D({
         const vie = vieRef.current;
         const positionsCourantes = new Map<string, readonly [number, number, number]>();
         if (vie) {
-          vie.avancer((now - last) / 1000);
+          /*
+           * La position du joueur n est transmise qu en vue sur place : en
+           * plan d ensemble, personne ne doit se retourner vers une camera
+           * qui survole le batiment.
+           */
+          vie.avancer(
+            (now - last) / 1000,
+            modeRef.current === 'first-person' ? camera.position : undefined,
+          );
+          let bulle: { id: string; nom: string; question: string } | undefined;
           for (const presence of vie.presences()) {
             positionsCourantes.set(presence.id, presence.position);
             renderer.deplacerModele?.(
@@ -458,7 +476,20 @@ export function Campus3D({
               presence.position,
               presence.orientation,
               presence.animation,
+              presence.tache,
             );
+            if (presence.questionApproche !== undefined) {
+              bulle = {
+                id: presence.id,
+                nom: presence.nom,
+                question: presence.questionApproche,
+              };
+            }
+          }
+          const cleBulle = bulle === undefined ? undefined : `${bulle.id}:${bulle.question}`;
+          if (cleBulle !== bulleApprocheRef.current) {
+            bulleApprocheRef.current = cleBulle;
+            setBulleApproche(bulle);
           }
         }
 
@@ -788,6 +819,23 @@ export function Campus3D({
                 </span>
               ))}
             </div>
+
+            {bulleApproche && !ouvert ? (
+              <div
+                className="campus3d__focus"
+                role="status"
+                style={{
+                  bottom: 126,
+                  borderRadius: 16,
+                  maxWidth: 'min(540px, 92%)',
+                  textAlign: 'left',
+                  lineHeight: 1.45,
+                }}
+              >
+                <strong>{bulleApproche.nom}</strong>
+                <span> — {bulleApproche.question}</span>
+              </div>
+            ) : null}
 
             {aPortee && !ouvert ? (
               <div className="campus3d__invite" role="status">
