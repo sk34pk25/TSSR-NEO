@@ -158,6 +158,33 @@ describe('audit 3D 2026-12-13', () => {
     ).toBe('npc-thomas-test');
   });
 
+  it('interaction : la cible deja proposee ne bascule pas pendant le freinage', () => {
+    // Lea derriere son comptoir et son poste juste devant elle : en
+    // avancant, les scores se croisent. Sans hysteresis, l invite passait
+    // de « Parler a » a « Utiliser » pendant le freinage, avant l appui.
+    const poste: Scene3DNode = {
+      id: 'poste-lea-test', kind: 'box', position: [0, 0.95, -2],
+      size: [0.6, 0.44, 0.05],
+      material: { color: [1, 1, 1], roughness: 1, metallic: 0 },
+      interactive: { kind: 'workstation', targetId: 'reception', label: 'Poste', verbe: 'Utiliser' },
+    };
+    const lea: Scene3DNode = {
+      id: 'npc-lea-test', kind: 'cylinder', position: [0, 0, -2.5],
+      radius: 0.28, height: 1.75,
+      material: { color: [1, 1, 1], roughness: 1, metallic: 0 },
+      interactive: { kind: 'npc', targetId: 'npc-lea', label: 'Lea', verbe: 'Parler a' },
+    };
+    const oeil: [number, number, number] = [0, 1.62, 0];
+    // Sans cible actuelle, le poste plus proche gagne.
+    expect(interactionLaPlusProche([poste, lea], oeil, [0, 0, -1], 2.6)?.id).toBe('poste-lea-test');
+    // Lea deja proposee : elle le reste tant que l ecart est faible.
+    expect(
+      interactionLaPlusProche([poste, lea], oeil, [0, 0, -1], 2.6, {
+        cibleActuelle: { targetId: 'npc-lea', kind: 'npc' },
+      })?.id,
+    ).toBe('npc-lea-test');
+  });
+
   it('profils : plus de plafond d instances, degradation auto seulement', () => {
     for (const profil of Object.values(QUALITY_PROFILES)) {
       expect(profil).not.toHaveProperty('maxInstances');

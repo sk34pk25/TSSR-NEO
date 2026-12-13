@@ -412,7 +412,7 @@ export function Campus3D({
                   camera.target[2] - camera.position[2],
                 ],
                 2.6,
-                { positionsCourantes, colliders: scene.colliders },
+                { positionsCourantes, colliders: scene.colliders, cibleActuelle: aPorteeRef.current },
               )
             : undefined;
         if (cible?.interactive?.targetId !== aPorteeRef.current?.targetId ||

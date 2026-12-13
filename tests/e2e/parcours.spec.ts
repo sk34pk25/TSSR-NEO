@@ -102,57 +102,63 @@ async function chercherUnObjetManipulable(
   invite: ReturnType<Page['locator']>,
   attendu: RegExp = /./,
 ): Promise<void> {
+  void invite;
   /*
-   * On arrive desormais face a ce que la piece sert a faire : quelques pas
-   * droit devant suffisent. Le balayage ne sert plus qu au repli, pour les
-   * personnes qui, elles, se deplacent.
+   * Recherche en maintenant la touche, comme un utilisateur qui avance en
+   * gardant l oeil sur l invite et s arrete des qu elle propose ce qu il
+   * cherche. L ancienne recherche par appuis discrets calibres en temps
+   * reel ratait la fenetre d invite a tres basse cadence : le pas reel
+   * dependait de l image qui lisait l appui (delta plafonne), et chaque
+   * lecture Playwright attendait des secondes sur le fil principal sature
+   * par le rendu logiciel (run CI n°68, variante fenetre-etroite en
+   * timeout alors que les trois autres passaient). Ici un seul aller-
+   * retour : l evenement clavier passe par le meme chemin produit, et la
+   * touche est relachee dans la page des que l invite attendue apparait,
+   * sans depasser la cible pendant l attente d un aller-retour.
    */
-  /*
-   * Une seule lecture par verification : en rendu logiciel, chaque aller-
-   * retour Playwright attend le fil principal sature par le campus, et
-   * deux lectures par pas faisaient expirer la recherche entiere.
-   */
-  const trouve = async (): Promise<boolean> => {
-    void invite;
-    const texte = await page
-      .evaluate(
-        () => document.querySelector('.campus3d__invite')?.textContent ?? '',
-      )
-      .catch(() => '');
-    return attendu.test(texte);
-  };
+  const chercherEnMaintenant = async (
+    touche: string,
+    dureeMaxMs: number,
+  ): Promise<boolean> =>
+    page.evaluate(
+      ({ touche, motif, dureeMaxMs }) =>
+        new Promise<boolean>((resolve) => {
+          const attenduRe = new RegExp(motif);
+          const trouve = (): boolean =>
+            attenduRe.test(
+              document.querySelector('.campus3d__invite')?.textContent ?? '',
+            );
+          if (trouve()) {
+            resolve(true);
+            return;
+          }
+          window.dispatchEvent(
+            new KeyboardEvent('keydown', { code: touche, bubbles: true }),
+          );
+          const debut = Date.now();
+          const minuteur = setInterval(() => {
+            if (trouve() || Date.now() - debut > dureeMaxMs) {
+              clearInterval(minuteur);
+              window.dispatchEvent(
+                new KeyboardEvent('keyup', { code: touche, bubbles: true }),
+              );
+              resolve(trouve());
+            }
+          }, 50);
+        }),
+      { touche, motif: attendu.source, dureeMaxMs },
+    );
 
-  /*
-   * Appuis calibres en temps reel : le deplacement du campus avance
-   * desormais en temps reel quelle que soit la cadence (sous-pas), et une
-   * touche relachee entre deux images est memorisee. Un appui fixe produit
-   * donc la meme distance en rendu logiciel d integration que sur un poste
-   * rapide, sans sonder l invite pendant l appui (ce qui bloquait le fil
-   * principal et faisait marcher le joueur trop loin).
-   */
-  const maintenir = async (touche: string, dureeMs: number): Promise<void> => {
-    // Un seul aller-retour pour l appui entier, meme raison que ci-dessus.
-    await page.keyboard.press(touche, { delay: dureeMs });
-    await page.waitForTimeout(120);
-  };
-
-  const pivoter = async (touche: 'ArrowRight' | 'ArrowLeft'): Promise<void> => {
-    await maintenir(touche, 150);
-  };
-
-  for (let pas = 0; pas < 8 && !(await trouve()); pas += 1) {
-    await maintenir('KeyZ', 260);
+  // Droit devant d abord : on arrive face a ce que la piece sert a faire.
+  if (await chercherEnMaintenant('KeyZ', 20_000)) return;
+  // Repli : un tour d horizon complet, en pivotant sur place.
+  if (await chercherEnMaintenant('ArrowRight', 20_000)) return;
+  // Puis avancer par etapes en balayant du regard a chaque etape.
+  for (let etape = 0; etape < 4; etape += 1) {
+    if (await chercherEnMaintenant('KeyZ', 6_000)) return;
+    if (await chercherEnMaintenant('ArrowRight', 12_000)) return;
   }
-  // Repli : un tour d horizon, puis retour au cap de depart.
-  let tours = 0;
-  for (; tours < 26 && !(await trouve()); tours += 1) await pivoter('ArrowRight');
-  if (!(await trouve())) {
-    for (let retour = 0; retour < tours; retour += 1) await pivoter('ArrowLeft');
-    for (let pas = 0; pas < 6 && !(await trouve()); pas += 1) {
-      await maintenir('KeyZ', 260);
-      for (let vue = 0; vue < 12 && !(await trouve()); vue += 1) await pivoter('ArrowRight');
-    }
-  }
+
 }
 
 test.describe('fumee', () => {

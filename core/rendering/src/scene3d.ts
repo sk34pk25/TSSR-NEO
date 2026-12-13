@@ -152,6 +152,13 @@ export function interactionLaPlusProche(
     positionsCourantes?: ReadonlyMap<string, Vec3>;
     /** Volumes de collision : on ne propose rien a travers un mur. */
     colliders?: readonly Collider[];
+    /**
+     * Cible deja proposee a l image precedente : elle garde un bonus, pour
+     * que l invite ne bascule pas entre deux cibles voisines pendant le
+     * freinage du joueur (Parler a Lea devenait Utiliser son poste avant
+     * meme qu on ait pu appuyer sur la touche, e2e presence humaine).
+     */
+    cibleActuelle?: { targetId: string; kind: string } | undefined;
   } = {},
 ): Scene3DNode | undefined {
   const norme = Math.hypot(regard[0], regard[2]) || 1;
@@ -216,7 +223,10 @@ export function interactionLaPlusProche(
      * runs CI n°62 et 63). L atteinte longue des personnages reste une
      * condition d eligibilite, pas une priorite.
      */
-    const score = alignement - distance / portee;
+    const dejaProposee =
+      options.cibleActuelle?.targetId === interaction.targetId &&
+      options.cibleActuelle?.kind === interaction.kind;
+    const score = alignement - distance / portee + (dejaProposee ? 0.2 : 0);
     if (!meilleur || score > meilleur.score) meilleur = { node, score };
   }
   return meilleur?.node;
