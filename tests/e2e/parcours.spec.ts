@@ -1,6 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { chercherUnObjetManipulable } from './recherche-invite.ts';
+import {
+  allerDevantLePosteDeCamille,
+  chercherUnObjetManipulable,
+} from './recherche-invite.ts';
 
 /**
  * Verifications de bout en bout sur l application reellement construite.
@@ -335,9 +338,11 @@ test.describe('travailler sur place', () => {
     // On est bien reste dans le campus : la route n a pas change.
     expect(page.url()).toContain('#/campus');
 
-    // On avance en cherchant des yeux, comme dans n importe quel lieu.
+    // On se rend devant le poste de Camille en pilotant en boucle fermee
+    // sur la position reelle : chercher l invite par balayage etait
+    // aleatoire a tres basse cadence (runs CI n°62 a 70).
     const invite = page.locator('.campus3d__invite');
-    await chercherUnObjetManipulable(page, /Utiliser|Ouvrir/);
+    await allerDevantLePosteDeCamille(page);
     await expect(invite).toContainText(/Utiliser|Ouvrir/);
 
     await page.keyboard.press('KeyE');

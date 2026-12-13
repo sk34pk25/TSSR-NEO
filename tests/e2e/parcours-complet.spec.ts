@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { chercherUnObjetManipulable } from './recherche-invite.ts';
+import {
+  allerDevantLePosteDeCamille,
+  chercherUnObjetManipulable,
+} from './recherche-invite.ts';
 
 /**
  * Parcours complet d un nouvel utilisateur.
@@ -68,7 +71,7 @@ test('un nouvel arrivant traverse toute la plateforme sans une erreur', async ({
   // l ancien panneau de saisie simulee.
   await page.getByRole('button', { name: /S y rendre dans la zone Bureaux$/ }).click();
   await page.waitForTimeout(1800);
-  await chercherUnObjetManipulable(page, /Utiliser|Ouvrir/);
+  await allerDevantLePosteDeCamille(page);
   await expect(invite).toContainText(/Utiliser|Ouvrir/);
   await page.keyboard.press('KeyE');
   const outil = page.getByRole('dialog', { name: /Poste|Baie|Console/ });

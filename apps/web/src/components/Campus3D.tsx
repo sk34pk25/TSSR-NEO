@@ -313,6 +313,15 @@ export function Campus3D({
         // Sonde de mesure, utilisee par les verifications d echelle.
         (window as unknown as Record<string, unknown>).__tssrMesurer = (id: string) =>
           renderer.mesurer?.(id);
+        /*
+         * Sonde de position du joueur, utilisee par les parcours de bout en
+         * bout pour piloter en boucle fermee jusqu a un point d approche
+         * exact : a tres basse cadence, avancer « a l aveugle » par appuis
+         * calibres ratait la fenetre d invite selon le timing de la machine
+         * (runs CI n°62 a 70). Lecture seule, aucun effet sur le jeu.
+         */
+        (window as unknown as Record<string, unknown>).__tssrPositionJoueur = () =>
+          controleur.snapshot();
         // La scene est posee par l effet dedie ci-dessous, une seule fois.
         setStatus('pret');
       } catch (error) {
@@ -325,6 +334,7 @@ export function Campus3D({
       cancelled = true;
       dernierePresence = controleur.snapshot();
       delete (window as unknown as Record<string, unknown>).__tssrMesurer;
+      delete (window as unknown as Record<string, unknown>).__tssrPositionJoueur;
       rendererCree?.dispose();
       if (rendererRef.current === rendererCree) rendererRef.current = undefined;
     };

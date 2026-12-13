@@ -158,6 +158,41 @@ describe('audit 3D 2026-12-13', () => {
     ).toBe('npc-thomas-test');
   });
 
+  it('interaction : le point d approche du poste de Camille propose son ecran', () => {
+    // Point d approche pilote en boucle fermee par les e2e (run CI n°70 :
+    // la recherche par balayage ratait la fenetre d invite selon le
+    // timing). Geometrie reelle : ecran de Camille (-10,3 ; -6,1),
+    // Camille assise (-10,33 ; -7,02), Thomas (-5,53 ; -7,02) hors de
+    // portee. Depuis (-8,85 ; -5,65) en regardant l ecran, « Utiliser »
+    // doit gagner, meme si Camille etait la cible deja proposee.
+    const noeud = (
+      id: string,
+      position: [number, number, number],
+      kind: string,
+      targetId: string,
+    ): Scene3DNode => ({
+      id,
+      kind: 'box',
+      position,
+      size: [0.6, 0.44, 0.05],
+      material: { color: [1, 1, 1], roughness: 1, metallic: 0 },
+      interactive: { kind: kind as 'workstation' | 'npc', targetId, label: id, verbe: 'Utiliser' },
+    });
+    const nodes = [
+      noeud('ecran-camille', [-10.3, 0.95, -6.1], 'workstation', 'pc-camille'),
+      noeud('npc-camille-test', [-10.33, 0, -7.02], 'npc', 'npc-camille'),
+      noeud('npc-thomas-test', [-5.53, 0, -7.02], 'npc', 'npc-thomas'),
+    ];
+    const oeil: [number, number, number] = [-8.85, 1.62, -5.65];
+    const regard: [number, number, number] = [-10.3 - oeil[0], 0, -6.1 - oeil[2]];
+    expect(interactionLaPlusProche(nodes, oeil, regard, 2.6)?.id).toBe('ecran-camille');
+    expect(
+      interactionLaPlusProche(nodes, oeil, regard, 2.6, {
+        cibleActuelle: { targetId: 'npc-camille', kind: 'npc' },
+      })?.id,
+    ).toBe('ecran-camille');
+  });
+
   it('interaction : la cible deja proposee ne bascule pas pendant le freinage', () => {
     // Lea derriere son comptoir et son poste juste devant elle : en
     // avancant, les scores se croisent. Sans hysteresis, l invite passait
