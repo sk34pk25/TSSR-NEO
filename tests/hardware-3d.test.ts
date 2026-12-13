@@ -30,7 +30,8 @@ describe('campus 3D', () => {
   it('la scene expose des portes interactives et des volumes de collision', () => {
     const scene = buildCampusScene();
     const doors = scene.nodes.filter((n) => n.interactive?.kind === 'door');
-    expect(doors).toHaveLength(CAMPUS_ZONES.length);
+    // Deux battants interactifs par porte, ouverts vers l interieur.
+    expect(doors).toHaveLength(CAMPUS_ZONES.length * 2);
     expect(scene.colliders.length).toBeGreaterThan(CAMPUS_ZONES.length * 4);
     expect(scene.anchors).toHaveLength(CAMPUS_ZONES.length);
   });

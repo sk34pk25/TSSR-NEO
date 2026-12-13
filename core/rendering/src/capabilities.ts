@@ -35,10 +35,14 @@ function detectWebgl(): Pick<
   } catch {
     rendererName = undefined;
   }
+  const maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+  // Contexte de detection relache aussitot : il comptait dans la limite de
+  // contextes WebGL du navigateur, en plus des rendus campus et materiel.
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
   return {
     webgl2: gl2 !== null,
     webgl1: true,
-    maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
+    maxTextureSize,
     rendererName,
   };
 }
@@ -69,21 +73,28 @@ export interface QualityProfile {
   quality: Exclude<GraphicsQuality, 'auto'>;
   pixelRatio: number;
   shadows: boolean;
-  postProcessing: boolean;
-  /** Distance de rendu relative, 0..1. */
+  /**
+   * Distance de rendu relative, 0..1. Lue par le moteur : elle fixe le plan
+   * lointain, le brouillard et le rayon de chargement des modeles detailles.
+   */
   drawDistance: number;
   /**
-   * Nombre total d instances autorisees dans une scene.
+   * Nombre maximal de clones de modeles importes dans une scene, tous noeuds
+   * confondus. Au-dela, la primitive de repli reste visible : rien ne
+   * disparait, seule la silhouette detaillee est rationnee, en commencant
+   * par les objets les plus proches de la camera.
    *
-   * Une instance ne coute pas un appel de rendu : mille chaises identiques
-   * tiennent dans un seul. Le cout reel est en triangles, et une boite en
-   * compte douze. Les anciens plafonds supposaient l inverse et rendaient
-   * impossible un batiment reellement meuble.
+   * Les instances du gros oeuvre ne sont **jamais** rationnees : un plafond
+   * sur les instances tronquait les murs eux-memes sur les machines faibles
+   * (audit 2026-12-13, G1). Une instance de boite coute douze triangles.
    */
-  maxInstances: number;
+  maxModelesClones: number;
+  /** Echelle des textures procedurales, lue par le moteur. */
   textureScale: number;
   ambientParticles: boolean;
   targetFps: number;
+  /** Vrai si le profil vient du reglage automatique : la degradation dynamique s applique. */
+  automatique?: boolean | undefined;
 }
 
 export const QUALITY_PROFILES: Record<Exclude<GraphicsQuality, 'auto'>, QualityProfile> = {
@@ -91,9 +102,8 @@ export const QUALITY_PROFILES: Record<Exclude<GraphicsQuality, 'auto'>, QualityP
     quality: 'performance',
     pixelRatio: 1,
     shadows: false,
-    postProcessing: false,
     drawDistance: 0.5,
-    maxInstances: 6000,
+    maxModelesClones: 240,
     textureScale: 0.5,
     ambientParticles: false,
     targetFps: 30,
@@ -102,9 +112,8 @@ export const QUALITY_PROFILES: Record<Exclude<GraphicsQuality, 'auto'>, QualityP
     quality: 'balanced',
     pixelRatio: 1.25,
     shadows: true,
-    postProcessing: false,
     drawDistance: 0.75,
-    maxInstances: 14000,
+    maxModelesClones: 420,
     textureScale: 0.75,
     ambientParticles: false,
     targetFps: 60,
@@ -113,9 +122,8 @@ export const QUALITY_PROFILES: Record<Exclude<GraphicsQuality, 'auto'>, QualityP
     quality: 'quality',
     pixelRatio: 1.5,
     shadows: true,
-    postProcessing: true,
     drawDistance: 1,
-    maxInstances: 30000,
+    maxModelesClones: 900,
     textureScale: 1,
     ambientParticles: true,
     targetFps: 60,
@@ -124,9 +132,8 @@ export const QUALITY_PROFILES: Record<Exclude<GraphicsQuality, 'auto'>, QualityP
     quality: 'ultra',
     pixelRatio: 2,
     shadows: true,
-    postProcessing: true,
     drawDistance: 1,
-    maxInstances: 60000,
+    maxModelesClones: 1800,
     textureScale: 1,
     ambientParticles: true,
     targetFps: 60,
@@ -143,7 +150,7 @@ export function autoProfile(capabilities: RenderCapabilities): QualityProfile {
       ...QUALITY_PROFILES.performance,
       pixelRatio: 0.5,
       targetFps: 15,
-      maxInstances: 2500,
+      maxModelesClones: 130,
       drawDistance: 0.35,
     };
   }
@@ -164,6 +171,7 @@ export function resolveProfile(
   const profile = setting === 'auto' ? autoProfile(capabilities) : QUALITY_PROFILES[setting];
   return {
     ...profile,
+    automatique: setting === 'auto',
     pixelRatio: Math.min(profile.pixelRatio, capabilities.devicePixelRatio || 1),
     ambientParticles: profile.ambientParticles && !capabilities.prefersReducedMotion,
   };
@@ -182,5 +190,12 @@ export function degradeProfile(profile: QualityProfile): QualityProfile | undefi
   ];
   const index = ladder.indexOf(profile.quality);
   const next = ladder[index + 1];
-  return next === undefined ? undefined : QUALITY_PROFILES[next];
+  if (next === undefined) return undefined;
+  // Le pixelRatio ne remonte jamais lors d une degradation, et le caractere
+  // automatique se conserve pour permettre le cran suivant.
+  return {
+    ...QUALITY_PROFILES[next],
+    pixelRatio: Math.min(QUALITY_PROFILES[next].pixelRatio, profile.pixelRatio),
+    automatique: profile.automatique,
+  };
 }

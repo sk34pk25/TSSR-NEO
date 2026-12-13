@@ -82,12 +82,18 @@ describe('placements sans flottement', () => {
   it('les écrans muraux du centre de commandement sont plaqués à la façade', () => {
     const zone = CAMPUS_ZONES.find((z) => z.id === 'command-center') as (typeof CAMPUS_ZONES)[number];
     const murFond = zone.center[2] - zone.size[1] / 2;
-    const ecrans = instances.filter(
-      (instance) =>
-        memeMateriau(instance.material, MATERIALS.ecranAllume) &&
-        Math.abs(instance.position[0] - zone.center[0]) < zone.size[0] / 2 &&
-        instance.position[1] > 1.7,
-    );
+    // Ecrans plats realistes du mur video : noeuds modeles, primitive a
+    // l emplacement reel (centre a 1,83 m, plaque a la facade).
+    const ecrans = scene.nodes
+      .filter((node) => node.id.includes('mur-ecran') && node.instances)
+      .map((node) => ({
+        position: [
+          node.instances?.[12] ?? 0,
+          node.instances?.[13] ?? 0,
+          node.instances?.[14] ?? 0,
+        ] as const,
+      }))
+      .filter((instance) => instance.position[1] > 1.7);
     expect(ecrans.length).toBeGreaterThanOrEqual(3);
     for (const ecran of ecrans) {
       // À moins de 25 cm du mur (avant : 1,9 m dans la pièce).
@@ -96,14 +102,17 @@ describe('placements sans flottement', () => {
   });
 
   it('les extincteurs touchent le sol', () => {
-    const extincteurs = instances.filter(
-      (instance) =>
-        instance.kind === 'cylinder' && memeMateriau(instance.material, MATERIALS.rougeSecurite),
+    // Extincteurs realistes : chaque placement part du sol (y = 0).
+    const extincteurs = scene.nodes.filter(
+      (node) => node.model?.assetId === 'extincteur' && node.instances,
     );
     expect(extincteurs.length).toBeGreaterThan(3);
     for (const extincteur of extincteurs) {
-      const bas = extincteur.position[1] - extincteur.taille[1] / 2;
-      expect(Math.abs(bas)).toBeLessThan(0.01);
+      const matrices = extincteur.instances as Float32Array;
+      for (let i = 0; i < matrices.length; i += 16) {
+        // Centre de la primitive a mi-hauteur : la base touche le sol.
+        expect(Math.abs((matrices[i + 13] ?? 0) - 0.658 / 2)).toBeLessThan(0.01);
+      }
     }
   });
 

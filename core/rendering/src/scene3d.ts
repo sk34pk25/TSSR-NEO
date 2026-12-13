@@ -88,6 +88,8 @@ export interface Scene3DNode {
   lodDistance?: number;
   /** Un noeud statique n est jamais recalcule entre deux images. */
   static?: boolean;
+  /** Masque en vue plan : plafonds, luminaires, poutres, chemins de cables. */
+  planMasque?: boolean;
 }
 
 export interface LightSpec {
@@ -145,6 +147,12 @@ export function interactionLaPlusProche(
   oeil: Vec3,
   regard: Vec3,
   portee = 2.6,
+  options: {
+    /** Positions courantes des elements mobiles (personnages en deplacement). */
+    positionsCourantes?: ReadonlyMap<string, Vec3>;
+    /** Volumes de collision : on ne propose rien a travers un mur. */
+    colliders?: readonly Collider[];
+  } = {},
 ): Scene3DNode | undefined {
   const norme = Math.hypot(regard[0], regard[2]) || 1;
   const dirX = regard[0] / norme;
@@ -169,7 +177,12 @@ export function interactionLaPlusProche(
      * rendait les personnages impossibles a aborder : ils etaient tous
      * consideres comme situes au point zero.
      */
-    const emplacement = positionEffective(node);
+    /*
+     * Un personnage qui marche n est plus a sa position de depart : sans la
+     * position courante, on pouvait lui parler la ou il n est plus, et pas la
+     * ou il se tient (audit 2026-12-13).
+     */
+    const emplacement = options.positionsCourantes?.get(node.id) ?? positionEffective(node);
     const dx = emplacement[0] - oeil[0];
     const dz = emplacement[2] - oeil[2];
     /*
@@ -183,6 +196,14 @@ export function interactionLaPlusProche(
     // Produit scalaire : 1 signifie droit devant, 0 sur le cote.
     const alignement = (dx / distance) * dirX + (dz / distance) * dirZ;
     if (alignement < 0.55) continue;
+
+    // Pas d interaction a travers un mur ou une baie fermee.
+    if (
+      options.colliders &&
+      segmentBloque(oeil, [emplacement[0], oeil[1], emplacement[2]], options.colliders)
+    ) {
+      continue;
+    }
 
     const score = alignement - distance / atteinte;
     if (!meilleur || score > meilleur.score) meilleur = { node, score };
@@ -257,6 +278,64 @@ export interface Renderer3D {
  *
  * Le traitement axe par axe produit naturellement le glissement le long des murs.
  */
+/**
+ * Le segment a-b traverse-t-il un volume de collision ?
+ *
+ * Sert aux etiquettes de zones et aux interactions : sans ce test, les noms
+ * des pieces s affichaient a travers les murs et on pouvait saisir un poste
+ * depuis la piece voisine. Un volume qui contient le point vise (le bureau
+ * du poste qu on veut utiliser) ne bloque pas : on exclut les volumes dont
+ * l interieur contient l arrivee, elargie de 12 cm.
+ */
+export function segmentBloque(
+  a: Vec3,
+  b: Vec3,
+  colliders: readonly Collider[],
+  margeArrivee = 0.12,
+): boolean {
+  const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  for (const collider of colliders) {
+    if (
+      b[0] > collider.min[0] - margeArrivee &&
+      b[0] < collider.max[0] + margeArrivee &&
+      b[2] > collider.min[2] - margeArrivee &&
+      b[2] < collider.max[2] + margeArrivee &&
+      collider.max[1] > 0.4
+    ) {
+      continue;
+    }
+    // Intersection segment / boite (slab), parametree de 0 a 1.
+    let tMin = 0;
+    let tMax = 1;
+    let touche = true;
+    for (let axe = 0; axe < 3; axe += 1) {
+      const origine = a[axe] as number;
+      const direction = d[axe] as number;
+      const bas = collider.min[axe] as number;
+      const haut = collider.max[axe] as number;
+      if (Math.abs(direction) < 1e-9) {
+        if (origine < bas || origine > haut) {
+          touche = false;
+          break;
+        }
+      } else {
+        let t1 = (bas - origine) / direction;
+        let t2 = (haut - origine) / direction;
+        if (t1 > t2) [t1, t2] = [t2, t1];
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) {
+          touche = false;
+          break;
+        }
+      }
+    }
+    // Un contact tout au debut (on est colle au mur) ne bloque pas la vue.
+    if (touche && tMax > 0.04 && tMin < 0.98) return true;
+  }
+  return false;
+}
+
 function sweepAxis(
   current: Vec3,
   next: number,
@@ -270,8 +349,15 @@ function sweepAxis(
   let result = next;
 
   for (const collider of colliders) {
-    // L obstacle doit etre a la bonne hauteur et aligne sur l autre axe.
-    if (current[1] < collider.min[1] - 0.1 || current[1] > collider.max[1] + 0.1) continue;
+    /*
+     * Le corps entier compte, pas seulement l oeil : le test se faisait a
+     * 1,65 m, donc bureaux, comptoirs et tables (tous sous 1,2 m) etaient
+     * traversables. On teste le segment vertical du corps, de 10 cm a la
+     * hauteur de l oeil : un obstacle qui recoupe ce segment bloque, un
+     * linteau au-dessus de la tete ou un tapis au sol ne bloque pas.
+     */
+    const basCorps = Math.min(0.1, current[1]);
+    if (collider.max[1] < basCorps + 0.05 || collider.min[1] > current[1] + 0.1) continue;
     const minOther = collider.min[other] - radius;
     const maxOther = collider.max[other] + radius;
     if (current[other] <= minOther || current[other] >= maxOther) continue;

@@ -16,6 +16,14 @@ const Campus3D = lazy(() =>
  * vue 3D. Le catalogue a rejoint l espace d apprentissage : « ou suis-je ? » et
  * « qu est-ce que j apprends ? » sont deux questions distinctes.
  */
+/*
+ * Constantes de module : un tableau recree a chaque rendu reconstruisait
+ * toute la scene 3D (re-clonage du mobilier, animations relancees) a chaque
+ * notification de session (audit 2026-12-13).
+ */
+const AUCUNE_ZONE: readonly string[] = [];
+const ZONE_FORMATION: readonly string[] = ['training-lab'];
+
 export function CampusView(): JSX.Element {
   const session = useSession();
 
@@ -40,7 +48,7 @@ export function CampusView(): JSX.Element {
           onProximite={(proximite) => session.setCampusProximite(proximite)}
           onSon={(cue) => session.jouer(cue)}
           onParole={(parole) => session.setParole(parole)}
-          highlightZoneIds={session.runner === undefined ? [] : ['training-lab']}
+          highlightZoneIds={session.runner === undefined ? AUCUNE_ZONE : ZONE_FORMATION}
           onEnterZone={(zoneId) => {
             const zone = zoneById(zoneId);
             if (!zone) return;

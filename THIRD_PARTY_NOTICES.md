@@ -69,6 +69,45 @@ La licence CC0 n exige aucune attribution. Elle figure ici parce que citer ses
 sources est la regle du depot, et parce que la tracabilite d un asset doit
 rester verifiable.
 
+### Objets realistes du campus (2026-12-13)
+
+Objets recuperes et adaptes, comme les personnages : echelle corrigee en
+metres reels, textures reduites pour le web (512 px, 256 px pour les gros
+modeles). Le registre declare auteur, page et licence pour chacun.
+
+**Poly Haven, CC0 1.0 (domaine public)** — https://polyhaven.com/models :
+metal_office_desk (Ulan Cabanilla), desk_lamp_arm_01 (Yann Kervran,
+Kuutti Siitonen), sofa_03 (Fran Calvente), modern_arm_chair_01
+(Vibrant Nordic), modern_coffee_table_01 (Amin), potted_plant_02
+(Rico Cilliers), Shelf_01 (Gabriel Radic), steel_frame_shelves_01
+(James Ray Cock), drawer_cabinet (Ulan Cabanilla), SchoolChair_01 et
+SchoolDesk_01 (Ethan Place), korean_fire_extinguisher_01 (UM JOORIN),
+wall_clock (PierreB3D), hanging_picture_frame_01 (James Ray Cock),
+painted_wooden_bench (Kirill Sannikov), street_lamp_01 (Josh Dean).
+
+**Poly Pizza, CC0 1.0** — https://poly.pizza : Reception Desk et Pine Tree
+(Quaternius), PC Tower (CreativeTrio).
+
+**Poly Pizza, CC-BY 3.0** (https://creativecommons.org/licenses/by/3.0/),
+attribution obligatoire, modifications indiquees ci-dessus :
+- "Office Chair" by CMHT Oculus [CC-BY] via Poly Pizza
+- "File Cabinet", "Modern Router", "Water Cooler" et "Bike Rack" by
+  J-Toastie [CC-BY] via Poly Pizza
+- "Keyboard", "Computer mouse", "Laptop", "Bicycle" et "Whiteboard" by
+  Poly by Google [CC-BY] via Poly Pizza
+- "Monitor" by Zsky [CC-BY] via Poly Pizza
+- "Office Printer" by Bruno Oliveira [CC-BY] via Poly Pizza
+- "Flat Screen TV" by Alex Safayan [CC-BY] via Poly Pizza
+- "Server Rack" et "Cable 2" by Jeremy Eyring [CC-BY] via Poly Pizza
+- "Dual Monitors" by involuntary tsetse [CC-BY] via Poly Pizza
+
+Petits accessoires sans equivalent libre credible (cartons, livres, machine
+a cafe, radio, enceinte, corbeille, portemanteau, tabouret, table d appoint,
+petites plantes) : Kenney Furniture Kit, CC0, conserve.
+
+Les baies reseau et datacenter pedagogiques restent construites dans le code
+(ports et temoins comptables) ; la baie realiste ne sert qu en complement.
+
 ### Licence MIT (Microsoft Rocketbox)
 
 ```

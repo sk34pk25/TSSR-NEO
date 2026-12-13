@@ -85,6 +85,13 @@ export class CampusCameraController {
   private colliders: readonly Collider[] = [];
   /** Cible d inspection : mise a jour uniquement en mode inspection. */
   private inspectTarget: { position: Vec3; target: Vec3 } | undefined;
+  /**
+   * Centre et hauteur du plan d ensemble. Le plan etait centre sur le joueur :
+   * depuis l ouest, la moitie de l ecran etait de la pelouse et l est du
+   * batiment n etait jamais visible (audit 2026-12-13, G6).
+   */
+  private planCentre: Vec3 = [0, 0, 0];
+  private planHauteur = 34;
 
   constructor(spawn: Vec3, spawnYaw = 0) {
     this.position = spawn;
@@ -93,6 +100,12 @@ export class CampusCameraController {
 
   setColliders(colliders: readonly Collider[]): void {
     this.colliders = colliders;
+  }
+
+  /** Cadrage du plan d ensemble : centre du batiment et hauteur de camera. */
+  setPlan(centre: Vec3, hauteur: number): void {
+    this.planCentre = centre;
+    this.planHauteur = hauteur;
   }
 
   getMode(): CameraMode {
@@ -122,6 +135,10 @@ export class CampusCameraController {
   teleport(position: Vec3, yaw = this.yaw): void {
     this.position = position;
     this.yaw = yaw;
+    // On arrive le regard a l horizontale : garder le pitch precedent faisait
+    // arriver en regardant le sol dans la zone suivante.
+    this.pitch = -0.05;
+    this.vitesse = { avant: 0, cote: 0 };
   }
 
   /** Applique une image d entree et renvoie l etat de camera correspondant. */
@@ -206,11 +223,13 @@ export class CampusCameraController {
     }
 
     if (this.mode === 'tactical') {
-      // Vue tactique : plan zenithal legerement incline, pour lire l ensemble.
+      // Vue tactique : plan zenithal legerement incline, centre sur le
+      // batiment entier, pas sur le joueur.
+      const [cx, , cz] = this.planCentre;
       return {
         mode: 'tactical',
-        position: [x, 26, z + 10],
-        target: [x, 0, z],
+        position: [cx, this.planHauteur, cz + this.planHauteur * 0.34],
+        target: [cx, 0, cz],
         fov: FOV.tactical,
         transitionMs: 600,
       };

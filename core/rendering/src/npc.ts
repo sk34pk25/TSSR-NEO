@@ -1,4 +1,4 @@
-import { objet, varier, alea, type Piece, type Placement } from './kit.ts';
+import { objet, type Piece, type Placement } from './kit.ts';
 import { MATERIALS } from './materials.ts';
 import { campusNavigation, zoneById, type CampusZone } from './campus.ts';
 import type { Scene3DNode, Vec3 } from './scene3d.ts';
@@ -95,6 +95,8 @@ export interface Etape {
   /** Temps passe sur place avant de repartir, en secondes simulees. */
   pause: number;
   activite: NpcActivite;
+  /** Orientation a l arrivee (face a la baie, a l ecran...) ; defaut : sens de marche. */
+  orientation?: number;
 }
 
 /*
@@ -116,7 +118,7 @@ function construire(): readonly NpcSpec[] {
     nom: 'Lea Moreau',
     role: 'accueil',
     zoneId: 'reception',
-    position: dans('reception', -1.4, -2.4),
+    position: dans('reception', -1.4, -3.65),
     orientation: 0,
     activite: 'debout',
     asset: 'personne-a',
@@ -142,7 +144,7 @@ function construire(): readonly NpcSpec[] {
     nom: 'Camille Renard',
     role: 'utilisateur',
     zoneId: 'offices',
-    position: auPoste('offices', -3.1, 0.5),
+    position: auPoste('offices', -3.33, -0.12),
     orientation: Math.PI,
     activite: 'assis',
     asset: 'personne-b',
@@ -173,14 +175,14 @@ function construire(): readonly NpcSpec[] {
     nom: 'Thomas Baillet',
     role: 'utilisateur',
     zoneId: 'offices',
-    position: auPoste('offices', 2.1, 0.5),
+    position: auPoste('offices', 1.47, -0.12),
     orientation: Math.PI,
     activite: 'assis',
     asset: 'personne-c',
     itineraire: [
-      { nom: 'son poste', point: auPoste('offices', 2.1, 0.5), pause: 40, activite: 'assis' },
+      { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 40, activite: 'assis', orientation: Math.PI },
       { nom: 'espace detente', point: dans('personal-space', 0, 2.4), pause: 16, activite: 'debout' },
-      { nom: 'son poste', point: auPoste('offices', 2.1, 0.5), pause: 30, activite: 'assis' },
+      { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 30, activite: 'assis', orientation: Math.PI },
     ],
     dialogue: {
       ouverture:
@@ -199,8 +201,8 @@ function construire(): readonly NpcSpec[] {
     nom: 'Yanis Delorme',
     role: 'technicien',
     zoneId: 'network-room',
-    position: dans('network-room', 1.9, 3.4),
-    orientation: Math.PI / 2,
+    position: dans('network-room', -2.0, -2.7),
+    orientation: 0,
     activite: 'ronde',
     asset: 'personne-d',
     /*
@@ -209,10 +211,10 @@ function construire(): readonly NpcSpec[] {
      * qui valait l origine du monde a disparu.
      */
     itineraire: [
-      { nom: 'baie de brassage', point: dans('network-room', 1.9, 3.4), pause: 14, activite: 'debout' },
+      { nom: 'baie de brassage', point: dans('network-room', -2.0, -2.7), pause: 14, activite: 'debout', orientation: 0 },
       { nom: 'couloir', point: campusNavigation().pointSur([-12, 0, 0]) ?? [-12, 0, 0], pause: 3, activite: 'ronde' },
-      { nom: 'supervision', point: dans('command-center', -1.2, 3.2), pause: 10, activite: 'debout' },
-      { nom: 'salle machine', point: dans('datacenter', 0, 3.6), pause: 12, activite: 'debout' },
+      { nom: 'supervision', point: dans('command-center', -1.2, 3.2), pause: 10, activite: 'debout', orientation: Math.PI },
+      { nom: 'salle machine', point: dans('datacenter', 0, 3.6), pause: 12, activite: 'debout', orientation: 0 },
     ],
     dialogue: {
       ouverture:
@@ -236,7 +238,7 @@ function construire(): readonly NpcSpec[] {
     nom: 'Nadia Fournier',
     role: 'responsable',
     zoneId: 'command-center',
-    position: dans('command-center', 2.8, 1.4),
+    position: dans('command-center', 3.7, -2.1),
     orientation: Math.PI,
     activite: 'debout',
     asset: 'personne-e',
@@ -262,8 +264,8 @@ function construire(): readonly NpcSpec[] {
     nom: 'Marc Villard',
     role: 'formateur',
     zoneId: 'training-lab',
-    position: dans('training-lab', 0, 1.2),
-    orientation: 0,
+    position: dans('training-lab', -3.4, -0.4),
+    orientation: Math.PI / 2,
     activite: 'debout',
     asset: 'personne-f',
     dialogue: {
@@ -309,7 +311,6 @@ export function animationPour(activite: NpcActivite): string {
  * sous-jacente reste une simple silhouette debout, qui sert de repli.
  */
 export function buildNpcNodes(): Piece {
-  const rng = alea(0x4e504331);
   const pieces: Piece[] = [];
 
   const navigation = campusNavigation();
@@ -326,8 +327,12 @@ export function buildNpcNodes(): Piece {
         ? npc.position
         : (navigation.pointSur(npc.position) ?? npc.position);
     const placement: Placement = { position: sur, yaw: npc.orientation };
-    // Une legere irregularite d orientation : personne ne se tient pile droit.
-    const pose = varier([placement], rng, { decalage: 0.05, rotation: 0.14 })[0] as Placement;
+    /*
+     * Aucune irregularite de pose ici : le runtime repositionne le modele a
+     * sa position exacte des la premiere image, et l ecart se lisait comme
+     * un petit saut. La variation vit dans les orientations declarees.
+     */
+    const pose = placement;
     const piece = objet(
       npc.id,
       npc.asset,
@@ -336,6 +341,7 @@ export function buildNpcNodes(): Piece {
       MATERIALS.tissuSiege,
       {
         hauteurPrimitive: 1.75,
+        sansCollider: true,
         interactive: {
           kind: 'npc',
           targetId: npc.id,

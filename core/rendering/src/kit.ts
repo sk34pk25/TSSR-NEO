@@ -69,6 +69,41 @@ function bloc(id: string, centre: Vec3, size: Vec3): Collider {
   };
 }
 
+/**
+ * Decale un point local dans le repere du monde, rotation comprise.
+ *
+ * Convention unique du kit (la meme que `poser` et `decaler` du campus) :
+ * x' = x + ox*cos(yaw) + oz*sin(yaw), z' = z - ox*sin(yaw) + oz*cos(yaw).
+ * Les pieds de table utilisaient la rotation inverse et partaient de travers
+ * des que la table tournait (audit 2026-12-13).
+ */
+export function decalerLocal(position: Vec3, offset: Vec3, yaw: number): Vec3 {
+  const c = Math.cos(yaw);
+  const sn = Math.sin(yaw);
+  return [
+    position[0] + offset[0] * c + offset[2] * sn,
+    position[1] + offset[1],
+    position[2] - offset[0] * sn + offset[2] * c,
+  ];
+}
+
+/**
+ * Volume de collision aligne sur les axes, mais tenant compte de la rotation :
+ * l emprise tournee est sur-approximee par sa boite englobante. Un bureau a
+ * 90 degres bloquait l allee et laissait traverser ses coins.
+ */
+export function blocTourne(id: string, centre: Vec3, size: Vec3, yaw: number): Collider {
+  const c = Math.abs(Math.cos(yaw));
+  const sn = Math.abs(Math.sin(yaw));
+  const hx = (c * size[0] + sn * size[2]) / 2;
+  const hz = (sn * size[0] + c * size[2]) / 2;
+  return {
+    id,
+    min: [centre[0] - hx, centre[1] - size[1] / 2, centre[2] - hz],
+    max: [centre[0] + hx, centre[1] + size[1] / 2, centre[2] + hz],
+  };
+}
+
 export interface Placement {
   position: Vec3;
   yaw?: number;
@@ -166,7 +201,12 @@ export function postesDeTravail(prefixe: string, postes: readonly PosteTravail[]
       partie(`${prefixe}-colonne`, p, [-0.02, 0.22, 0.62], 'cylinder', { radius: 0.04, height: 0.44 }, MATERIALS.metalPeintSombre),
     ],
     colliders: postes.map((poste, index) =>
-      bloc(`${prefixe}-obstacle-${index}`, [poste.position[0], 0.4, poste.position[2]], [1.7, 0.8, 1.7]),
+      blocTourne(
+        `${prefixe}-obstacle-${index}`,
+        [poste.position[0], 0.4, poste.position[2]],
+        [1.6, 0.8, 1.55],
+        poste.yaw ?? 0,
+      ),
     ),
   };
 }
@@ -211,7 +251,12 @@ export function baieInformatique(prefixe: string, baies: readonly Baie[]): Piece
       partie(`${prefixe}-chassis`, chassis, [0, 0, 0], 'box', { size: [0.56, 0.13, 0.76] }, MATERIALS.chassisReseau),
     ],
     colliders: baies.map((baie, index) =>
-      bloc(`${prefixe}-obstacle-${index}`, [baie.position[0], 1.05, baie.position[2]], [0.9, 2.1, 1.15]),
+      blocTourne(
+        `${prefixe}-obstacle-${index}`,
+        [baie.position[0], 1.05, baie.position[2]],
+        [0.8, 2.1, 1.05],
+        baie.yaw ?? 0,
+      ),
     ),
   };
 }
@@ -221,16 +266,46 @@ export function baieInformatique(prefixe: string, baies: readonly Baie[]): Piece
 /** Etagere ouverte, avec ses tablettes. */
 export function etagere(id: string, position: Vec3, largeur = 1.2, yaw = 0): Piece {
   const hauteur = 1.8;
-  const nodes: Scene3DNode[] = [
-    boite(`${id}-flanc-g`, [position[0], position[1] + hauteur / 2, position[2]], [0.04, hauteur, 0.34], MATERIALS.boisFonce, [0, yaw, 0]),
-    boite(`${id}-corps`, [position[0], position[1] + hauteur / 2, position[2]], [largeur, hauteur, 0.32], teinte(MATERIALS.boisFonce, 0.85), [0, yaw, 0]),
-  ];
-  for (let niveau = 1; niveau <= 4; niveau += 1) {
+  const profondeur = 0.34;
+  const nodes: Scene3DNode[] = [];
+  // Deux flancs, un fond, un dessus : l ancien corps plein noyait les
+  // tablettes et le flanc etait pose au centre du meuble.
+  for (const [nom, offset] of [
+    ['flanc-g', [-largeur / 2 + 0.02, hauteur / 2, 0]],
+    ['flanc-d', [largeur / 2 - 0.02, hauteur / 2, 0]],
+  ] as const) {
+    nodes.push(
+      boite(
+        `${id}-${nom}`,
+        decalerLocal(position, offset as Vec3, yaw),
+        [0.04, hauteur, profondeur],
+        MATERIALS.boisFonce,
+        [0, yaw, 0],
+      ),
+    );
+  }
+  nodes.push(
+    boite(
+      `${id}-fond`,
+      decalerLocal(position, [0, hauteur / 2, -profondeur / 2 + 0.015], yaw),
+      [largeur, hauteur, 0.03],
+      teinte(MATERIALS.boisFonce, 0.85),
+      [0, yaw, 0],
+    ),
+    boite(
+      `${id}-dessus`,
+      decalerLocal(position, [0, hauteur - 0.02, 0], yaw),
+      [largeur, 0.04, profondeur],
+      MATERIALS.boisClair,
+      [0, yaw, 0],
+    ),
+  );
+  for (let niveau = 0; niveau < 4; niveau += 1) {
     nodes.push(
       boite(
         `${id}-tablette-${niveau}`,
-        [position[0], position[1] + niveau * 0.42, position[2] + 0.02],
-        [largeur - 0.06, 0.03, 0.34],
+        decalerLocal(position, [0, 0.06 + niveau * 0.42, 0], yaw),
+        [largeur - 0.06, 0.03, profondeur - 0.02],
         MATERIALS.boisClair,
         [0, yaw, 0],
       ),
@@ -238,7 +313,14 @@ export function etagere(id: string, position: Vec3, largeur = 1.2, yaw = 0): Pie
   }
   return {
     nodes,
-    colliders: [bloc(`${id}-obstacle`, [position[0], position[1] + 0.9, position[2]], [largeur + 0.2, 1.8, 0.6])],
+    colliders: [
+      blocTourne(
+        `${id}-obstacle`,
+        [position[0], position[1] + hauteur / 2, position[2]],
+        [largeur, hauteur, profondeur + 0.1],
+        yaw,
+      ),
+    ],
   };
 }
 
@@ -268,11 +350,13 @@ export function plante(prefixe: string, positions: readonly Vec3[]): Piece {
 export function canape(id: string, position: Vec3, largeur = 1.9, yaw = 0): Piece {
   return {
     nodes: [
-      boite(`${id}-assise`, [position[0], 0.4, position[2]], [largeur, 0.24, 0.8], MATERIALS.tissuCanape, [0, yaw, 0]),
-      boite(`${id}-dossier`, [position[0], 0.66, position[2] - 0.32], [largeur, 0.5, 0.16], teinte(MATERIALS.tissuCanape, 0.9), [0, yaw, 0]),
-      boite(`${id}-pieds`, [position[0], 0.14, position[2]], [largeur - 0.2, 0.28, 0.6], MATERIALS.boisFonce, [0, yaw, 0]),
+      boite(`${id}-assise`, decalerLocal(position, [0, 0.4, 0], yaw), [largeur, 0.24, 0.8], MATERIALS.tissuCanape, [0, yaw, 0]),
+      boite(`${id}-dossier`, decalerLocal(position, [0, 0.66, -0.32], yaw), [largeur, 0.5, 0.16], teinte(MATERIALS.tissuCanape, 0.9), [0, yaw, 0]),
+      boite(`${id}-pieds`, decalerLocal(position, [0, 0.14, 0], yaw), [largeur - 0.2, 0.28, 0.6], MATERIALS.boisFonce, [0, yaw, 0]),
     ],
-    colliders: [bloc(`${id}-obstacle`, [position[0], 0.4, position[2]], [largeur + 0.2, 0.9, 1.1])],
+    colliders: [
+      blocTourne(`${id}-obstacle`, [position[0], 0.45, position[2]], [largeur, 0.9, 0.9], yaw),
+    ],
   };
 }
 
@@ -285,12 +369,10 @@ export function table(id: string, position: Vec3, size: Vec3, yaw = 0): Piece {
   const dx = largeur / 2 - 0.12;
   const dz = profondeur / 2 - 0.12;
   for (const [index, [ox, oz]] of ([[-dx, -dz], [dx, -dz], [-dx, dz], [dx, dz]] as const).entries()) {
-    const c = Math.cos(yaw);
-    const s = Math.sin(yaw);
     nodes.push(
       cylindre(
         `${id}-pied-${index}`,
-        [position[0] + ox * c - oz * s, hauteur / 2, position[2] + ox * s + oz * c],
+        decalerLocal(position, [ox, hauteur / 2, oz], yaw),
         0.035,
         hauteur,
         MATERIALS.metalBrosse,
@@ -299,7 +381,9 @@ export function table(id: string, position: Vec3, size: Vec3, yaw = 0): Piece {
   }
   return {
     nodes,
-    colliders: [bloc(`${id}-obstacle`, [position[0], hauteur / 2, position[2]], [largeur, hauteur, profondeur])],
+    colliders: [
+      blocTourne(`${id}-obstacle`, [position[0], hauteur / 2, position[2]], [largeur, hauteur, profondeur], yaw),
+    ],
   };
 }
 
@@ -307,11 +391,13 @@ export function table(id: string, position: Vec3, size: Vec3, yaw = 0): Piece {
 export function comptoir(id: string, position: Vec3, largeur = 2.8, yaw = 0): Piece {
   return {
     nodes: [
-      boite(`${id}-corps`, [position[0], 0.55, position[2]], [largeur, 1.1, 0.7], MATERIALS.boisFonce, [0, yaw, 0]),
-      boite(`${id}-tablette`, [position[0], 1.14, position[2]], [largeur + 0.16, 0.06, 0.86], MATERIALS.boisClair, [0, yaw, 0]),
-      boite(`${id}-bandeau`, [position[0], 0.28, position[2] + 0.36], [largeur - 0.2, 0.5, 0.03], MATERIALS.murAccentChaud, [0, yaw, 0]),
+      boite(`${id}-corps`, decalerLocal(position, [0, 0.55, 0], yaw), [largeur, 1.1, 0.7], MATERIALS.boisFonce, [0, yaw, 0]),
+      boite(`${id}-tablette`, decalerLocal(position, [0, 1.14, 0], yaw), [largeur + 0.16, 0.06, 0.86], MATERIALS.boisClair, [0, yaw, 0]),
+      boite(`${id}-bandeau`, decalerLocal(position, [0, 0.28, 0.36], yaw), [largeur - 0.2, 0.5, 0.03], MATERIALS.murAccentChaud, [0, yaw, 0]),
     ],
-    colliders: [bloc(`${id}-obstacle`, [position[0], 0.55, position[2]], [largeur + 0.3, 1.2, 1.1])],
+    colliders: [
+      blocTourne(`${id}-obstacle`, [position[0], 0.57, position[2]], [largeur + 0.1, 1.15, 0.9], yaw),
+    ],
   };
 }
 
@@ -383,7 +469,7 @@ export function compacter(
       conserves.push(node);
       continue;
     }
-    const cle = `${node.kind}|${JSON.stringify(node.material)}`;
+    const cle = `${node.kind}|${node.planMasque ? 'plan' : 'sol'}|${JSON.stringify(node.material)}`;
     const groupe = groupes.get(cle) ?? { material: node.material, kind: node.kind, membres: [] };
     groupe.membres.push(node);
     groupes.set(cle, groupe);
@@ -429,6 +515,7 @@ export function compacter(
       material: groupe.material,
       instances: matrices,
       static: true,
+      ...(groupe.membres[0]?.planMasque ? { planMasque: true } : {}),
     });
     index += 1;
   }
@@ -502,10 +589,47 @@ export function objet(
   placements: readonly Placement[],
   primitive: { kind: 'box' | 'cylinder'; size?: Vec3; radius?: number; height?: number },
   material: MaterialSpec,
-  options: { hauteurPrimitive?: number; interactive?: Scene3DNode['interactive'] } = {},
+  options: {
+    hauteurPrimitive?: number;
+    interactive?: Scene3DNode['interactive'];
+    /** Personnages et objets muraux : pas de volume de collision. */
+    sansCollider?: boolean;
+    /** Emprise reelle du modele, quand elle differe de la primitive. */
+    emprise?: readonly [number, number];
+  } = {},
 ): Piece {
   if (placements.length === 0) return vide();
   const hauteur = options.hauteurPrimitive ?? primitive.size?.[1] ?? primitive.height ?? 0.8;
+  /*
+   * Chaque objet pose au sol recoit son volume de collision, tourne comme
+   * lui. Avant, `objet()` n en produisait aucun : canapes, etageres, plantes
+   * et chaises etaient traversables par le joueur et par les personnages
+   * (audit 2026-12-13). Les petits objets poses sur un meuble (clavier,
+   * souris, livres) n en recoivent pas : le meuble bloque deja.
+   */
+  const emprise: readonly [number, number] =
+    options.emprise ??
+    (primitive.size
+      ? [primitive.size[0], primitive.size[2]]
+      : [(primitive.radius ?? 0.25) * 2, (primitive.radius ?? 0.25) * 2]);
+  const colliders: Collider[] =
+    options.sansCollider || hauteur < 0.14
+      ? []
+      : placements
+          .filter((placement) => placement.position[1] < 0.12)
+          .map((placement, index) => {
+            const e = placement.echelle ?? 1;
+            return blocTourne(
+              `${id}-obstacle-${index}`,
+              [
+                placement.position[0],
+                placement.position[1] + (hauteur * e) / 2,
+                placement.position[2],
+              ],
+              [emprise[0] * e, hauteur * e, emprise[1] * e],
+              placement.yaw ?? 0,
+            );
+          });
   return {
     nodes: [
       {
@@ -519,7 +643,7 @@ export function objet(
         ...(options.interactive === undefined ? {} : { interactive: options.interactive }),
       },
     ],
-    colliders: [],
+    colliders,
   };
 }
 

@@ -17,21 +17,27 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(root, 'apps/web/dist');
 
-/** Budgets en kilo-octets compresses (gzip). */
+/**
+ * Budgets en kilo-octets compresses (gzip).
+ *
+ * Arithmetique coherente (audit 2026-12-13 : 400 + 200 + 3500 depassait le
+ * total de 4000 avant meme le mobilier) : le total servi est la somme des
+ * enveloppes, chacune mesuree sur le build reel.
+ * - initial : ce que toute visite telecharge (html, css, js initial) ;
+ * - js paresseux : tous les blocs JS charges a la demande (campus, moteur
+ *   3D, vue materielle), pas seulement le chunk nomme moteur-3d ;
+ * - personnages : six Rocketbox en .glb, charges a l ouverture du campus ;
+ * - objets 3D : mobilier realiste et accessoires, charges par distance
+ *   zone par zone (jamais tous d un coup), jamais precaches.
+ */
 const BUDGETS = {
   initialJsKb: 320,
   initialCssKb: 60,
   initialTotalKb: 400,
-  /** Bloc du moteur 3D, telecharge uniquement a l ouverture du campus. */
-  lazy3dKb: 200,
-  /**
-   * Personnages 3D (six modeles Rocketbox distincts, environ 0,5 Mo gzip
-   * chacun apres optimisation). Telecharges uniquement a l ouverture du
-   * campus, jamais precaches, puis mis en cache par le service worker.
-   */
-  lazyCharactersKb: 3500,
-  /** Tout ce que le site peut servir, blocs paresseux compris. */
-  shippedTotalKb: 4000,
+  lazyJsKb: 500,
+  lazyCharactersKb: 3400,
+  lazyObjectsKb: 3600,
+  shippedTotalKb: 7900,
 };
 
 function gzipKb(file) {
@@ -81,16 +87,21 @@ try {
 }
 
 const rel = (file) => relative(distDir, file).split(sep).join('/');
+// Classement par chemin relatif complet, pas par nom de fichier seul
+// (une collision de basename faussait le classement).
 const isInitial = (file) => {
-  const name = rel(file).split('/').pop();
-  return rel(file) === 'index.html' || referenced.has(name);
+  const chemin = rel(file);
+  return chemin === 'index.html' || referenced.has(chemin) || referenced.has(chemin.split('/').pop());
 };
 
 const initialJs = shipped.filter((f) => isInitial(f) && f.endsWith('.js'));
 const initialCss = shipped.filter((f) => isInitial(f) && f.endsWith('.css'));
 const initial = shipped.filter(isInitial);
-const lazy3d = shipped.filter((f) => rel(f).includes('moteur-3d'));
+const lazyJs = shipped.filter((f) => !isInitial(f) && f.endsWith('.js'));
 const lazyCharacters = shipped.filter((f) => rel(f).includes('assets/3d/characters/'));
+const lazyObjects = shipped.filter(
+  (f) => rel(f).includes('assets/3d/') && !rel(f).includes('assets/3d/characters/'),
+);
 
 const sum = (list) => list.reduce((total, file) => total + gzipKb(file), 0);
 
@@ -98,11 +109,16 @@ const rows = [
   { label: 'JavaScript initial', value: sum(initialJs), budget: BUDGETS.initialJsKb },
   { label: 'CSS initial', value: sum(initialCss), budget: BUDGETS.initialCssKb },
   { label: 'Chargement initial, total', value: sum(initial), budget: BUDGETS.initialTotalKb },
-  { label: 'Moteur 3D (paresseux)', value: sum(lazy3d), budget: BUDGETS.lazy3dKb },
+  { label: 'JavaScript paresseux (3D)', value: sum(lazyJs), budget: BUDGETS.lazyJsKb },
   {
     label: 'Personnages 3D (paresseux)',
     value: sum(lazyCharacters),
     budget: BUDGETS.lazyCharactersKb,
+  },
+  {
+    label: 'Objets 3D (paresseux, par zone)',
+    value: sum(lazyObjects),
+    budget: BUDGETS.lazyObjectsKb,
   },
   { label: 'Tout le contenu servi', value: sum(shipped), budget: BUDGETS.shippedTotalKb },
 ];

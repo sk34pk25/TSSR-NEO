@@ -54,6 +54,8 @@ interface Interne {
   attente: number;
   /** Dernier endroit sur connu, pour rattraper une navigation qui echoue. */
   dernierPointSur: Vec3;
+  /** Conversation en cours : le personnage ne repart pas, meme sans itineraire. */
+  engage: boolean;
   /** Echecs consecutifs de deplacement, avant de renoncer a la destination. */
   blocages: number;
 }
@@ -95,6 +97,7 @@ export class NpcRuntime {
         attente: 2 + liste.indexOf(spec) * 1.7,
         dernierPointSur: sur,
         blocages: 0,
+        engage: false,
       };
     });
   }
@@ -107,6 +110,12 @@ export class NpcRuntime {
     for (const gens of this.gens) {
       const etapes = gens.spec.itineraire ?? [];
       gens.orientation = tournerVers(gens.orientation, gens.orientationVoulue, ROTATION * delta);
+      // En conversation, on reste : avant, `engager` etait ecrase a chaque
+      // image pour les personnages sans itineraire, et un assis se relevait.
+      if (gens.engage) {
+        gens.etat = 'interacting';
+        continue;
+      }
 
       // Un personnage sans itineraire reste a son poste.
       if (etapes.length < 2) {
@@ -133,6 +142,14 @@ export class NpcRuntime {
           gens.attente = 4;
           continue;
         }
+        /*
+         * Arrivee sur la destination exacte, pas sur le centre de cellule le
+         * plus proche : le dernier point du trace est remplace par la cible
+         * quand elle est marchable, ou quand c est un siege (assis).
+         */
+        if (suivante.activite === 'assis' || navigation.estMarchable(suivante.point)) {
+          trace[trace.length - 1] = suivante.point;
+        }
         gens.chemin = trace;
         gens.indexChemin = 0;
         gens.etat = 'walking';
@@ -157,6 +174,9 @@ export class NpcRuntime {
           gens.chemin = [];
           gens.attente = arrivee?.pause ?? 6;
           gens.etat = arrivee?.activite === 'assis' ? 'sitting' : 'idle';
+          if (arrivee?.orientation !== undefined) {
+            gens.orientationVoulue = arrivee.orientation;
+          }
           gens.dernierPointSur = gens.position;
         }
         continue;
@@ -224,13 +244,15 @@ export class NpcRuntime {
   engager(id: string, engage: boolean): void {
     const gens = this.gens.find((entree) => entree.spec.id === id);
     if (!gens) return;
+    gens.engage = engage;
     if (engage) {
       gens.etat = 'interacting';
       gens.chemin = [];
       // On ne s en va pas au milieu d une phrase.
       gens.attente = Math.max(gens.attente, 6);
     } else if (gens.etat === 'interacting') {
-      gens.etat = 'idle';
+      // On reprend l activite du poste : un assis reste assis.
+      gens.etat = gens.spec.activite === 'assis' ? 'sitting' : 'idle';
     }
   }
 }

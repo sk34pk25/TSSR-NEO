@@ -46,13 +46,19 @@ export function Hardware3D({ world, profile, version, onChange }: Hardware3DProp
     let cancelled = false;
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
+    let rendererCree: Renderer3D | undefined;
     void (async () => {
       try {
         const { ThreeRenderer } = await import('@tssr/rendering/three');
         if (cancelled) return;
         const renderer = new ThreeRenderer(profile, __TSSR_BASE_PATH__);
+        rendererCree = renderer;
         await renderer.mount(canvas);
-        renderer.setScene(scene);
+        if (cancelled) {
+          renderer.dispose();
+          return;
+        }
+        // La scene est posee par l effet dedie, une seule fois.
         // Cadrage sur les baies reellement presentes, pas sur une position figee.
         const racks = placeRacks(world.state);
         const centerX =
@@ -73,8 +79,8 @@ export function Hardware3D({ world, profile, version, onChange }: Hardware3DProp
     })();
     return () => {
       cancelled = true;
-      rendererRef.current?.dispose();
-      rendererRef.current = undefined;
+      rendererCree?.dispose();
+      if (rendererRef.current === rendererCree) rendererRef.current = undefined;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

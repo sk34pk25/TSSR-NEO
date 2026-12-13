@@ -12,6 +12,7 @@ import {
   inputFromKeys,
   interactionLaPlusProche,
   NpcRuntime,
+  segmentBloque,
   zoneAt,
   zoneById,
   zoneEntryPoint,
@@ -97,7 +98,7 @@ interface Etiquette {
 }
 
 /** Distance au-dela de laquelle une etiquette n aide plus, elle encombre. */
-const PORTEE_ETIQUETTE = 26;
+const PORTEE_ETIQUETTE = 18;
 /** Ecart minimal entre deux etiquettes, en pixels. */
 const ECART_MINIMAL = 34;
 
@@ -136,8 +137,15 @@ function etiquettesVisibles(
       (entree) =>
         entree.point.visible &&
         entree.distance <= portee &&
-        entree.point.x > 70 &&
-        entree.point.x < largeur - 70 &&
+        /*
+         * Occlusion : une etiquette ne se lit pas a travers un mur. Sans ce
+         * test, « Datacenter » s affichait plaque sur le mur de l accueil
+         * (audit 2026-12-13, G3). En vue plan, tout est nomme.
+         */
+        (mode === 'tactical' ||
+          !segmentBloque(camera.position, entree.anchor.position, scene.colliders, 0.3)) &&
+        entree.point.x > (mode === 'tactical' ? 36 : 70) &&
+        entree.point.x < largeur - (mode === 'tactical' ? 36 : 70) &&
         entree.point.y > 10 &&
         entree.point.y < hauteur - 10,
     )
@@ -148,7 +156,9 @@ function etiquettesVisibles(
     const x = Math.round(candidat.point.x);
     const y = Math.round(candidat.point.y);
     const chevauche = retenues.some(
-      (autre) => Math.abs(autre.x - x) < 150 && Math.abs(autre.y - y) < ECART_MINIMAL,
+      (autre) =>
+        Math.abs(autre.x - x) < (mode === 'tactical' ? 92 : 150) &&
+        Math.abs(autre.y - y) < ECART_MINIMAL,
     );
     if (chevauche) continue;
     retenues.push({
@@ -195,6 +205,8 @@ export function Campus3D({
   const pressedRef = useRef<Set<string>>(new Set());
   const rafRef = useRef<number | undefined>(undefined);
   const draggingRef = useRef(false);
+  const pointerDownRef = useRef<{ x: number; y: number } | undefined>(undefined);
+  const dernierPickRef = useRef(0);
 
   const [status, setStatus] = useState<'chargement' | 'pret' | 'indisponible'>('chargement');
   // Le premier contact doit etre un lieu, pas un plan.
@@ -230,6 +242,15 @@ export function Campus3D({
   const [aideVisible, setAideVisible] = useState(montrerAide);
   const [zoneOccupee, setZoneOccupee] = useState<string | undefined>(undefined);
   const ouvertRef = useRef(false);
+  const ouvertCibleRef = useRef<InteractiveSpec | undefined>(undefined);
+  const fermerOuvert = useCallback(() => {
+    if (ouvertCibleRef.current?.kind === 'npc') {
+      vieRef.current?.engager(ouvertCibleRef.current.targetId, false);
+    }
+    ouvertCibleRef.current = undefined;
+    ouvertRef.current = false;
+    setOuvert(undefined);
+  }, []);
   const [stats, setStats] = useState<RenderStats>({
     fps: 0,
     frameMs: 0,
@@ -238,9 +259,17 @@ export function Campus3D({
   });
   const [labels, setLabels] = useState<Etiquette[]>([]);
 
+  /*
+   * Comparaison par contenu, pas par identite : un nouveau tableau aux memes
+   * valeurs ne doit pas reconstruire toute la scene.
+   */
+  const cleHighlight = highlightZoneIds?.join(',') ?? '';
   const scene: Scene3D = useMemo(
-    () => buildCampusScene(highlightZoneIds === undefined ? {} : { highlightZoneIds }),
-    [highlightZoneIds],
+    () =>
+      buildCampusScene(
+        cleHighlight === '' ? {} : { highlightZoneIds: cleHighlight.split(',') },
+      ),
+    [cleHighlight],
   );
 
   useEffect(() => {
@@ -250,6 +279,9 @@ export function Campus3D({
 
     // Capture locale : la reference peut pointer ailleurs au nettoyage.
     const controleur = controllerRef.current;
+    // Plan d ensemble centre sur le batiment entier.
+    controleur.setPlan([0.25, 0, 0.5], 41);
+    let rendererCree: Renderer3D | undefined;
 
     void (async () => {
       try {
@@ -257,9 +289,14 @@ export function Campus3D({
         const { ThreeRenderer } = await import('@tssr/rendering/three');
         if (cancelled) return;
         const renderer = new ThreeRenderer(profile, __TSSR_BASE_PATH__);
+        rendererCree = renderer;
         await renderer.mount(canvas);
-        renderer.setScene(scene);
-        controllerRef.current.setColliders(scene.colliders);
+        // Demontage pendant le montage : on libere au lieu de laisser un
+        // renderer orphelin avec sa boucle et son contexte WebGL.
+        if (cancelled) {
+          renderer.dispose();
+          return;
+        }
         vieRef.current = new NpcRuntime();
         renderer.setCamera(controllerRef.current.current());
         renderer.start();
@@ -267,6 +304,7 @@ export function Campus3D({
         // Sonde de mesure, utilisee par les verifications d echelle.
         (window as unknown as Record<string, unknown>).__tssrMesurer = (id: string) =>
           renderer.mesurer?.(id);
+        // La scene est posee par l effet dedie ci-dessous, une seule fois.
         setStatus('pret');
       } catch (error) {
         console.warn('Rendu 3D indisponible :', error);
@@ -277,8 +315,9 @@ export function Campus3D({
     return () => {
       cancelled = true;
       dernierePresence = controleur.snapshot();
-      rendererRef.current?.dispose();
-      rendererRef.current = undefined;
+      delete (window as unknown as Record<string, unknown>).__tssrMesurer;
+      rendererCree?.dispose();
+      if (rendererRef.current === rendererCree) rendererRef.current = undefined;
     };
     // La scene est remplacee par un effet dedie ; le montage n a lieu qu une fois.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -318,9 +357,28 @@ export function Campus3D({
         }
 
         /*
+         * Les personnages avancent sur leur trajet. Leur position est calculee
+         * ici puis transmise au moteur : la scene decrit ou ils sont, elle ne
+         * decide pas de leurs pas.
+         */
+        const vie = vieRef.current;
+        const positionsCourantes = new Map<string, readonly [number, number, number]>();
+        if (vie) {
+          vie.avancer((now - last) / 1000);
+          for (const presence of vie.presences()) {
+            positionsCourantes.set(presence.id, presence.position);
+            renderer.deplacerModele?.(
+              presence.id,
+              presence.position,
+              presence.orientation,
+              presence.animation,
+            );
+          }
+        }
+
+        /*
          * Approche : on ne propose un objet que si le joueur est pres et le
-         * regarde. La detection se fait ici plutot qu au survol, parce qu on
-         * se deplace au clavier et que la souris n a pas a intervenir.
+         * regarde, a sa position courante et sans mur entre les deux.
          */
         const cible =
           modeRef.current === 'first-person'
@@ -332,30 +390,14 @@ export function Campus3D({
                   0,
                   camera.target[2] - camera.position[2],
                 ],
+                2.6,
+                { positionsCourantes, colliders: scene.colliders },
               )
             : undefined;
         if (cible?.interactive?.targetId !== aPorteeRef.current?.targetId ||
             cible?.interactive?.kind !== aPorteeRef.current?.kind) {
           aPorteeRef.current = cible?.interactive;
           setAPortee(cible?.interactive);
-        }
-
-        /*
-         * Les personnages avancent sur leur trajet. Leur position est calculee
-         * ici puis transmise au moteur : la scene decrit ou ils sont, elle ne
-         * decide pas de leurs pas.
-         */
-        const vie = vieRef.current;
-        if (vie) {
-          vie.avancer((now - last) / 1000);
-          for (const presence of vie.presences()) {
-            renderer.deplacerModele?.(
-              presence.id,
-              presence.position,
-              presence.orientation,
-              presence.animation,
-            );
-          }
         }
 
         /*
@@ -441,8 +483,7 @@ export function Campus3D({
        */
       if (ouvertRef.current) {
         if (event.key === 'Escape') {
-          ouvertRef.current = false;
-          setOuvert(undefined);
+          fermerOuvert();
           onSonRef.current('panneau-ferme');
           onParoleRef.current(false);
         }
@@ -457,6 +498,10 @@ export function Campus3D({
       if (event.code === commandesRef.current.interagir && aPorteeRef.current) {
         event.preventDefault();
         ouvertRef.current = true;
+        ouvertCibleRef.current = aPorteeRef.current;
+        if (aPorteeRef.current.kind === 'npc') {
+          vieRef.current?.engager(aPorteeRef.current.targetId, true);
+        }
         setOuvert(aPorteeRef.current);
         onSonRef.current('panneau-ouvert');
         if (aPorteeRef.current.kind === 'npc') onParoleRef.current(true);
@@ -484,7 +529,7 @@ export function Campus3D({
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, []);
+  }, [fermerOuvert]);
 
   useEffect(() => {
     const onResize = (): void => rendererRef.current?.resize();
@@ -507,9 +552,7 @@ export function Campus3D({
     const renderer = rendererRef.current;
     if (!renderer || status !== 'pret') return;
     const ceilings = scene.nodes
-      .filter(
-        (node) => node.id.endsWith('-ceiling') || node.material.emissiveIntensity === 2.21,
-      )
+      .filter((node) => node.id.endsWith('-ceiling') || node.planMasque === true)
       .map((node) => ({ id: node.id, visible: mode !== 'tactical' }));
     renderer.applyPatches(ceilings);
   }, [mode, scene, status]);
@@ -551,11 +594,12 @@ export function Campus3D({
           tabIndex={-1}
           onPointerDown={(event) => {
             draggingRef.current = true;
-            (event.target as HTMLCanvasElement).setPointerCapture(event.pointerId);
+            pointerDownRef.current = { x: event.clientX, y: event.clientY };
+            try { (event.target as HTMLCanvasElement).setPointerCapture(event.pointerId); } catch { /* pointeur deja relache */ }
           }}
           onPointerUp={(event) => {
             draggingRef.current = false;
-            (event.target as HTMLCanvasElement).releasePointerCapture(event.pointerId);
+            try { (event.target as HTMLCanvasElement).releasePointerCapture(event.pointerId); } catch { /* pointeur deja relache */ }
           }}
           onPointerMove={(event) => {
             const renderer = rendererRef.current;
@@ -575,10 +619,24 @@ export function Campus3D({
               );
               return;
             }
+            // Pick limite a ~20/s et sans re-rendu si la cible ne change pas.
+            const maintenant = performance.now();
+            if (maintenant - dernierPickRef.current < 50) return;
+            dernierPickRef.current = maintenant;
             const hit = renderer.pick(event.clientX, event.clientY);
-            setFocused(hit);
+            setFocused((precedent) =>
+              precedent?.nodeId === hit?.nodeId ? precedent : hit,
+            );
           }}
           onClick={(event) => {
+            // Un drag de camera suivi d un relachement n est pas un clic.
+            const depart = pointerDownRef.current;
+            if (
+              depart &&
+              Math.hypot(event.clientX - depart.x, event.clientY - depart.y) > 6
+            ) {
+              return;
+            }
             const hit = rendererRef.current?.pick(event.clientX, event.clientY);
             if (!hit?.interactive) return;
             const { kind, targetId } = hit.interactive;
@@ -642,8 +700,7 @@ export function Campus3D({
               <CampusInteraction
                 interaction={ouvert}
                 onFermer={() => {
-                  ouvertRef.current = false;
-                  setOuvert(undefined);
+                  fermerOuvert();
                   onSonRef.current('panneau-ferme');
                   onParoleRef.current(false);
                 }}

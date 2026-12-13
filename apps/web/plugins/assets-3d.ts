@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, stat } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
@@ -57,14 +57,27 @@ export function assets3d(): Plugin {
     async closeBundle() {
       const destination = resolve(ici, '../dist/assets/3d');
       await mkdir(destination, { recursive: true });
-      // Les anciens personnages cubiques (.glb + textures separees) restent
-      // dans le depot comme point de retour, mais ne sont plus servis : les
-      // personnages livres sont les .gltf Rocketbox declares au registre.
-      await cp(RACINE_ASSETS, destination, {
-        recursive: true,
-        filter: (source) =>
-          !/characters[/\\](character-[a-f]\.glb|Textures([/\\]|$))/.test(source),
-      });
+      /*
+       * Seuls les modeles declares au registre sont servis. Le depot garde
+       * des fichiers de retour arriere (anciens personnages .gltf, mobilier
+       * remplace) qui ne doivent plus peser dans le site publie.
+       */
+      const registre = await readFile(
+        resolve(ici, '../../../core/rendering/src/asset-registry.ts'),
+        'utf8',
+      );
+      const fichiers = new Set<string>();
+      for (const match of registre.matchAll(/'([A-Za-z0-9-]+\.gl(?:tf|b))'/g)) {
+        const nom = match[1] as string;
+        fichiers.add(
+          nom.startsWith('character-') ? `characters/${nom}` : `furniture/${nom}`,
+        );
+      }
+      for (const relatif of fichiers) {
+        const cible = join(destination, relatif);
+        await mkdir(dirname(cible), { recursive: true });
+        await cp(join(RACINE_ASSETS, relatif), cible);
+      }
       const total = await compter(destination);
       this.info?.(`modeles 3D copies : ${total.fichiers} fichiers, ${Math.round(total.octets / 1024)} Ko`);
     },

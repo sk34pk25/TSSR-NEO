@@ -34,7 +34,14 @@ export const MATERIALS = {
   murAccentBleu: rgb(72, 122, 178, { roughness: 0.9 }),
   /** Beton lisse des locaux techniques, franchement plus froid et plus sombre. */
   betonTechnique: rgb(104, 116, 130, { roughness: 0.95, texture: 'grain' }),
-  plafondAcoustique: rgb(244, 242, 238, { roughness: 0.98, texture: 'plafond' }),
+  plafondAcoustique: rgb(244, 242, 238, {
+    roughness: 0.98,
+    texture: 'plafond',
+    // Rebond lumineux simule : sans lui le plafond reste noir entre les
+    // luminaires, quelle que soit l ambiance de la piece.
+    emissive: [0.62, 0.6, 0.56],
+    emissiveIntensity: 0.16,
+  }),
   plinthe: rgb(52, 54, 60, { roughness: 0.7 }),
 
   // ------------------------------------------------------------------- sols
@@ -52,7 +59,7 @@ export const MATERIALS = {
   metalPeintSombre: rgb(58, 60, 64, { metallic: 0.55, roughness: 0.42 }),
   metalBrosse: rgb(158, 162, 168, { metallic: 0.8, roughness: 0.32 }),
   tissuSiege: rgb(44, 92, 140, { roughness: 0.96 }),
-  tissuCanape: rgb(196, 104, 78, { roughness: 0.96 }),
+  tissuCanape: rgb(172, 108, 88, { roughness: 0.96 }),
   plastiqueSombre: rgb(38, 40, 44, { roughness: 0.5 }),
   plastiqueClair: rgb(214, 212, 208, { roughness: 0.55 }),
 
@@ -100,9 +107,9 @@ export const MATERIALS = {
   } as MaterialSpec,
   ecranEteint: rgb(24, 26, 30, { metallic: 0.2, roughness: 0.2 }),
 
-  tapisBleu: rgb(38, 92, 150, { roughness: 0.99, texture: 'dalles' }),
-  tapisTerracotta: rgb(198, 96, 62, { roughness: 0.99, texture: 'dalles' }),
-  tapisVert: rgb(52, 140, 96, { roughness: 0.99, texture: 'dalles' }),
+  tapisBleu: rgb(72, 98, 128, { roughness: 0.99, texture: 'dalles' }),
+  tapisTerracotta: rgb(168, 104, 80, { roughness: 0.99, texture: 'dalles' }),
+  tapisVert: rgb(84, 128, 100, { roughness: 0.99, texture: 'dalles' }),
   afficheBleue: rgb(36, 112, 190, { roughness: 0.7 }),
   afficheOrange: rgb(238, 128, 44, { roughness: 0.7 }),
   afficheVerte: rgb(52, 168, 96, { roughness: 0.7 }),
@@ -120,11 +127,11 @@ export const MATERIALS = {
 
   // ------------------------------------------- design : accents et signaletique
   /** Lambris colore bas de mur, decline par zone via teinte(). */
-  lambris: rgb(88, 120, 140, { roughness: 0.82, texture: 'grain' }),
+  lambris: rgb(112, 128, 138, { roughness: 0.82, texture: 'grain' }),
   /** Tasseaux bois des cloisons decoratives. */
   tasseau: rgb(168, 116, 70, { roughness: 0.58, texture: 'parquet' }),
   /** Bandeau de sol / cheminement colore. */
-  cheminement: rgb(38, 150, 170, { roughness: 0.7 }),
+  cheminement: rgb(92, 138, 148, { roughness: 0.7 }),
   nuage: rgb(250, 252, 255, { roughness: 1 }),
   soleil: {
     color: [1, 0.92, 0.66],

@@ -30,9 +30,12 @@ describe('objets et terrain du campus', () => {
     );
     expect(instances).toBeGreaterThan(700);
     const materiaux = new Set(scene.nodes.map((node) => JSON.stringify(node.material)));
-    for (const mat of [MATERIALS.tronc, MATERIALS.feuillageFonce, MATERIALS.fleurRouge]) {
+    for (const mat of [MATERIALS.feuillageFonce, MATERIALS.fleurRouge]) {
       expect(materiaux.has(JSON.stringify(mat))).toBe(true);
     }
+    // Arbres : pins realistes modelises, douze placements.
+    const pins = scene.nodes.find((node) => node.model?.assetId === 'arbre-pin');
+    expect(pins?.instances?.length).toBe(12 * 16);
   });
 
   it('les tapis et affiches colorent les pieces', () => {

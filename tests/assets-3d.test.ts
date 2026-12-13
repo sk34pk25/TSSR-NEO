@@ -24,11 +24,14 @@ const RACINE = resolve(import.meta.dirname, '../assets/3d');
  * chargement initial ni dans le precache du service worker.
  */
 const PLAFOND_KO: Record<string, number> = {
-  furniture: 120,
-  props: 120,
+  // Objets realistes PBR (Poly Haven) : textures 512 px, quelques centaines
+  // de Ko piece. Charges par distance, jamais tous d un coup.
+  // .gltf texte : le base64 embarque ajoute environ un tiers au binaire.
+  furniture: 480,
+  props: 400,
   characters: 1550,
-  hardware: 250,
-  environment: 600,
+  hardware: 400,
+  environment: 480,
 };
 
 describe('registre des modeles 3D', () => {
@@ -71,8 +74,9 @@ describe('fichiers de modeles', () => {
     );
     // Ces fichiers ne sont jamais dans le chargement initial, mais ils doivent
     // rester telechargeables sur une connexion ordinaire. L enveloppe couvre
-    // les six personnages Rocketbox (environ 5,9 Mo a eux seuls) et le mobilier.
-    expect(Math.round(total / 1024)).toBeLessThan(8700);
+    // les six personnages Rocketbox (environ 5,9 Mo) et les objets realistes
+    // (environ 4,6 Mo), charges par distance zone par zone.
+    expect(Math.round(total / 1024)).toBeLessThan(14000);
   });
 });
 
@@ -86,7 +90,7 @@ describe('licences', () => {
   });
 
   it('n admet que des licences explicitement compatibles', () => {
-    const admises = new Set(['CC0-1.0', 'CC-BY-4.0', 'MIT', 'Apache-2.0']);
+    const admises = new Set(['CC0-1.0', 'CC-BY-3.0', 'CC-BY-4.0', 'MIT', 'Apache-2.0']);
     for (const asset of ASSETS) {
       expect(admises.has(asset.licence.id), `${asset.id} : ${asset.licence.id}`).toBe(true);
     }
@@ -103,7 +107,7 @@ describe('echelle declaree', () => {
   it('donne a chaque objet une hauteur plausible pour ce qu il est', () => {
     for (const asset of ASSETS) {
       expect(asset.hauteur, asset.id).toBeGreaterThan(0.005);
-      expect(asset.hauteur, asset.id).toBeLessThan(4);
+      expect(asset.hauteur, asset.id).toBeLessThan(6);
     }
     // Une personne doit passer sous une porte de deux metres trente-cinq.
     for (const personne of ASSETS.filter((a) => a.category === 'characters')) {
@@ -135,8 +139,8 @@ describe('personnages Rocketbox', () => {
   }
 
   function lireGlb(fichier: string): GlbJson {
-    // Personnages livres en glTF texte (tampon embarque en base64) : le JSON
-    // se lit directement, sans l en-tete binaire du GLB d origine.
+    // Personnages livres en .gltf texte (base64 embarque) : le JSON se lit
+    // directement, memes clips et accessors que le binaire d origine.
     return JSON.parse(readFileSync(resolve(RACINE, fichier), 'utf8')) as GlbJson;
   }
 

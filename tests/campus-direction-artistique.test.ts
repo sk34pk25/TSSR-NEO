@@ -182,14 +182,18 @@ describe('cout de rendu', () => {
      * fusionnes avec le reste du decor. La mesure sur machine reelle reste a
      * soixante images par seconde, y compris dans le couloir ou tout est visible.
      */
-    expect(scene.nodes.length).toBeLessThan(360);
+    // Releve 2026-12-13 : objets realistes par zone (117 noeuds modeles,
+    // charges par distance) et contenus d ecrans/affiches. Le plafond reste
+    // un garde-fou contre une explosion de noeuds, pas une mesure de fluidite :
+    // celle-ci se mesure en appels de rendu sur les captures.
+    expect(scene.nodes.length).toBeLessThan(450);
   });
 
   it('preserve ce qui doit rester designable', () => {
     // Chaque zone garde son sol, sa porte et sa signaletique designables,
     // auxquels s ajoutent les objets manipulables poses sur le mobilier.
     for (const zone of CAMPUS_ZONES) {
-      for (const suffixe of ['floor', 'door', 'sign']) {
+      for (const suffixe of ['floor', 'door-g', 'door-d', 'sign']) {
         expect(
           scene.nodes.some((node) => node.id === `${zone.id}-${suffixe}`),
           `${zone.id}-${suffixe}`,

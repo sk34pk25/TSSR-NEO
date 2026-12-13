@@ -1,4 +1,4 @@
-import { bloc, boite, fusionner, poser, vide, type Piece, type Placement } from './kit.ts';
+import { blocTourne, boite, fusionner, poser, vide, type Piece, type Placement } from './kit.ts';
 import { MATERIALS, temoin } from './materials.ts';
 import type { Collider, MaterialSpec, Scene3DNode, Vec3 } from './scene3d.ts';
 
@@ -289,6 +289,27 @@ export function baie(spec: BaieSpec): BaieConstruite {
     uniteCourante += chassis.unites + 1;
   });
 
+  /*
+   * Panneaux d obturation sous les equipements et bandeau de temoins en haut :
+   * une baie a moitie vide reste une baie, pas une armoire a tiroirs grise.
+   */
+  for (let u = 2; u < Math.max(2, uniteCourante - 12); u += 4) {
+    ajouter(
+      `${spec.id}-obturation-${u}`,
+      [0, 0.12 + u * UNITE, profondeur / 2 - 0.05],
+      [LARGEUR_UTILE, 4 * UNITE - 0.004, 0.015],
+      MATERIALS.metalPeintSombre,
+    );
+  }
+  for (let t = 0; t < 6; t += 1) {
+    ajouter(
+      `${spec.id}-temoin-haut-${t}`,
+      [-0.18 + t * 0.072, hauteurBaie - 0.14, profondeur / 2 - 0.02],
+      [0.035, 0.018, 0.012],
+      temoin(t === 5 ? ORANGE : VERT, 2.6),
+    );
+  }
+
   if (spec.porteOuverte !== true) {
     ajouter(
       `${spec.id}-porte`,
@@ -299,7 +320,12 @@ export function baie(spec: BaieSpec): BaieConstruite {
   }
 
   colliders.push(
-    bloc(`${spec.id}-obstacle`, [bx, hauteurBaie / 2, bz], [largeur + 0.2, hauteurBaie, profondeur + 0.2]),
+    blocTourne(
+      `${spec.id}-obstacle`,
+      [bx, hauteurBaie / 2, bz],
+      [largeur + 0.12, hauteurBaie, profondeur + 0.12],
+      yaw,
+    ),
   );
 
   return { nodes, colliders, ports };

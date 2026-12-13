@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildCampusScene,
+  CampusCameraController,
+  NEUTRAL_INPUT,
+  degradeProfile,
+  interactionLaPlusProche,
+  npcs,
+  QUALITY_PROFILES,
+  resolveCollisions,
+  resolveProfile,
+  segmentBloque,
+  zoneById,
+} from '@tssr/rendering';
+import type { Collider, Scene3DNode } from '@tssr/rendering';
+
+/**
+ * Regressions de l'audit 3D du 2026-12-13 : chaque bug majeur corrige a son
+ * test, pour qu'il ne revienne pas en silence.
+ */
+const scene = buildCampusScene({ avecPersonnages: false });
+
+describe('audit 3D 2026-12-13', () => {
+  it('G4 : aucun lambris ni main courante ne traverse une porte du couloir', () => {
+    const segments = scene.nodes.flatMap((node) => {
+      if (!node.id.startsWith('compact')) return [];
+      if (!node.instances) return [];
+      const boites: { x: number; y: number; z: number; sx: number }[] = [];
+      for (let i = 0; i < node.instances.length; i += 16) {
+        const m = node.instances;
+        boites.push({
+          x: m[i + 12] ?? 0,
+          y: m[i + 13] ?? 0,
+          z: m[i + 14] ?? 0,
+          sx: Math.hypot(m[i] ?? 0, m[i + 2] ?? 0),
+        });
+      }
+      return boites;
+    });
+    // Les segments du couloir vivent a z = +/-2,28 (lambris) : aucun ne doit
+    // couvrir l'axe d'une porte (largeur 2,2 m centree sur la zone).
+    for (const zoneId of ['reception', 'offices', 'command-center', 'knowledge', 'personal-space']) {
+      const zone = zoneById(zoneId);
+      if (!zone) continue;
+      const traversants = segments.filter(
+        (b) =>
+          b.y < 1.1 &&
+          b.z < 0 && Math.abs(Math.abs(b.z) - 2.28) < 0.1 &&
+          b.x - b.sx / 2 < zone.center[0] - 0.6 &&
+          b.x + b.sx / 2 > zone.center[0] + 0.6,
+      );
+      expect(traversants, zoneId).toHaveLength(0);
+    }
+  });
+
+  it('G5 : Camille et Thomas sont assis sur leur siege, pas dans le bureau', () => {
+    const offices = zoneById('offices');
+    expect(offices).toBeDefined();
+    for (const id of ['npc-camille', 'npc-thomas']) {
+      const npc = npcs().find((n) => n.id === id);
+      expect(npc, id).toBeDefined();
+      // Siege a 0,72 m derriere le centre du bureau (z bureau = -6,3).
+      expect(npc?.position[2]).toBeCloseTo(-7.02, 1);
+    }
+  });
+
+  it('collisions corps entier : un bureau bloque aussi a hauteur des jambes', () => {
+    const bureau: Collider = {
+      id: 'bureau',
+      min: [-1, 0, -0.5],
+      max: [1, 0.8, 0.5],
+    };
+    // Oeil a 1,65 m, corps qui avance vers le bureau : bloque avant de le traverser.
+    const resultat = resolveCollisions([0, 1.65, 2], [0, 1.65, 0], [bureau], 0.32);
+    expect(resultat[2]).toBeGreaterThan(0.5);
+  });
+
+  it('chaque objet pose au sol porte un collider', () => {
+    const modelesSol = scene.nodes.filter(
+      (node) => node.model && node.instances && Math.abs((node.instances[13] ?? 0)) > 0,
+    );
+    expect(modelesSol.length).toBeGreaterThan(40);
+    // Au moins un collider par zone pour le mobilier modelise.
+    for (const prefixe of ['reception', 'offices', 'knowledge', 'network-room', 'datacenter']) {
+      const colliders = scene.colliders.filter((c) => c.id.startsWith(prefixe));
+      expect(colliders.length, prefixe).toBeGreaterThan(2);
+    }
+  });
+
+  it('segmentBloque : un mur entre l oeil et la cible bloque, un sol non', () => {
+    const mur: Collider = { id: 'mur', min: [-2, 0, -0.1], max: [2, 3.2, 0.1] };
+    expect(segmentBloque([0, 1.65, 3], [0, 1.65, -3], [mur])).toBe(true);
+    expect(segmentBloque([0, 1.65, 3], [0, 1.65, 1], [mur])).toBe(false);
+    const sol: Collider = { id: 'sol', min: [-2, -0.3, -2], max: [2, 0, 2] };
+    expect(segmentBloque([0, 1.65, 3], [0, 1, -3], [sol])).toBe(false);
+  });
+
+  it('interaction : pas de proposition a travers un mur, position courante suivie', () => {
+    const cible: Scene3DNode = {
+      id: 'npc-test',
+      kind: 'box',
+      position: [0, 1, -3],
+      size: [0.5, 1.8, 0.5],
+      material: { color: [1, 1, 1], roughness: 1, metallic: 0 },
+      interactive: { kind: 'npc', targetId: 'test', label: 'Parler' },
+    };
+    const mur: Collider = { id: 'mur', min: [-2, 0, -2.1], max: [2, 3.2, -1.9] };
+    expect(
+      interactionLaPlusProche([cible], [0, 1.65, 0], [0, 0, -1], 2.6, { colliders: [mur] }),
+    ).toBeUndefined();
+    expect(interactionLaPlusProche([cible], [0, 1.65, 0], [0, 0, -1])?.id).toBe('npc-test');
+    // Le personnage s'est deplace : c'est sa position courante qui compte.
+    const positions = new Map<string, readonly [number, number, number]>([
+      ['npc-test', [0, 0, -1.5]],
+    ]);
+    expect(
+      interactionLaPlusProche([cible], [0, 1.65, 0], [0, 0, -1], 2.6, {
+        positionsCourantes: positions,
+      })?.id,
+    ).toBe('npc-test');
+  });
+
+  it('profils : plus de plafond d instances, degradation auto seulement', () => {
+    for (const profil of Object.values(QUALITY_PROFILES)) {
+      expect(profil).not.toHaveProperty('maxInstances');
+      expect(profil.maxModelesClones).toBeGreaterThan(0);
+    }
+    const auto = resolveProfile('auto', {
+      webgpu: false,
+      webgl2: true,
+      webgl1: true,
+      cores: 4,
+      deviceMemoryGb: 4,
+      maxTextureSize: 4096,
+      devicePixelRatio: 1,
+      prefersReducedMotion: false,
+      touch: false,
+      offscreenCanvas: false,
+      rendererName: 'SwiftShader',
+    });
+    expect(auto.automatique).toBe(true);
+    const equilibre = { ...QUALITY_PROFILES.balanced, automatique: true };
+    const degrade = degradeProfile(equilibre);
+    expect(degrade?.automatique).toBe(true);
+    expect(degrade?.pixelRatio).toBeLessThanOrEqual(equilibre.pixelRatio);
+  });
+
+  it('camera : teleportation reinitialise le pitch, plan centre sur le batiment', () => {
+    const camera = new CampusCameraController([0, 1.65, 0]);
+    camera.update({ ...NEUTRAL_INPUT, pitch: 0.8 }, 16);
+    const avant = camera.snapshot();
+    camera.teleport([5, 1.65, 5], 0);
+    const apres = camera.snapshot();
+    expect(Math.abs(apres.pitch)).toBeLessThan(Math.abs(avant.pitch));
+    camera.setPlan([0.25, 0, 0.5], 36);
+    camera.setMode('tactical');
+    const plan = camera.update(NEUTRAL_INPUT, 16);
+    expect(plan.position[0]).toBeCloseTo(0.25, 1);
+    expect(plan.position[1]).toBeGreaterThan(30);
+  });
+
+  it('highlight : la signaletique mise en avant emet vraiment', () => {
+    const avecHighlight = buildCampusScene({
+      avecPersonnages: false,
+      highlightZoneIds: ['training-lab'],
+    });
+    const sign = avecHighlight.nodes.find((node) => node.id === 'training-lab-sign');
+    expect(sign?.material.emissive).toBeDefined();
+    expect(sign?.material.emissiveIntensity ?? 0).toBeGreaterThan(0.3);
+  });
+});

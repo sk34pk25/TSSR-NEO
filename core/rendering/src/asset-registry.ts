@@ -52,6 +52,8 @@ export interface AssetSpec {
   licence: AssetLicense;
   /** Noms d animation attendus, pour les modeles animes. */
   animations?: readonly string[];
+  /** Correction d orientation propre au fichier (sens de face du modele). */
+  yaw?: number;
 }
 
 const KENNEY_MOBILIER: AssetLicense = {
@@ -59,6 +61,33 @@ const KENNEY_MOBILIER: AssetLicense = {
   auteur: 'Kenney',
   source: 'https://kenney.nl/assets/furniture-kit',
 };
+
+/*
+ * Objets realistes recuperes le 2026-12-13 (audit 3D) : Poly Haven en CC0
+ * (PBR, accueil/couloir/exterieur) et Poly Pizza en CC-BY 3.0 ou CC0 (tech :
+ * bureaux, datacenter, commandement). Chaque entree nomme son auteur et sa
+ * page source ; les credits CC-BY sont aussi dans THIRD_PARTY_NOTICES.md et
+ * dans le champ copyright de chaque GLB. Echelles corrigees vers les
+ * dimensions reelles avant integration, textures reduites (512 ou 256 px)
+ * pour le web.
+ */
+function polyHaven(auteur: string, page: string): AssetLicense {
+  return {
+    id: 'CC0-1.0',
+    auteur,
+    source: `https://polyhaven.com/a/${page}`,
+    modification: 'Echelle corrigee en metres reels, textures reduites pour le web',
+  };
+}
+
+function polyPizza(auteur: string, page: string, cc0 = false): AssetLicense {
+  return {
+    id: cc0 ? 'CC0-1.0' : 'CC-BY-3.0',
+    auteur,
+    source: `https://poly.pizza/m/${page}`,
+    modification: 'Echelle corrigee en metres reels, textures reduites pour le web',
+  };
+}
 
 /*
  * Personnages Microsoft Rocketbox, © 2020 Microsoft, licence MIT.
@@ -84,6 +113,18 @@ function mobilier(
   ancrage: AssetAnchor = 'sol',
 ): AssetSpec {
   return { id, category: 'furniture', fichier: `furniture/${fichier}`, hauteur, ancrage, licence: KENNEY_MOBILIER };
+}
+
+/** Objet realiste recupere : licence et source propres a chaque modele. */
+function realiste(
+  id: string,
+  fichier: string,
+  hauteur: number,
+  licence: AssetLicense,
+  category: AssetCategory = 'furniture',
+  ancrage: AssetAnchor = 'sol',
+): AssetSpec {
+  return { id, category, fichier: `furniture/${fichier}`, hauteur, ancrage, licence };
 }
 
 /*
@@ -113,44 +154,83 @@ function personnage(
 }
 
 export const ASSETS: readonly AssetSpec[] = [
-  // ------------------------------------------------------------- mobilier
-  mobilier('bureau', 'desk.glb', 0.74),
-  mobilier('bureau-angle', 'deskCorner.glb', 0.74),
-  mobilier('siege-bureau', 'chairDesk.glb', 1.02),
-  mobilier('chaise', 'chairModernCushion.glb', 0.86),
-  mobilier('canape', 'loungeSofa.glb', 0.78),
-  mobilier('fauteuil', 'loungeChair.glb', 0.74),
-  mobilier('table-basse', 'tableCoffee.glb', 0.42),
+  // ------------------------------------------- postes de travail (tech)
+  realiste('bureau', 'bureau-metal.gltf', 0.788, polyHaven('Ulan Cabanilla', 'metal_office_desk')),
+  realiste('siege-bureau', 'chaise-bureau.gltf', 1.15, polyPizza('CMHT Oculus', 'dCEsSsJJ1Md')),
+  realiste('ecran', 'ecran.gltf', 0.416, polyPizza('Zsky', 'Qyw8JFtZF0'), 'props'),
+  realiste('clavier', 'clavier.gltf', 0.017, polyPizza('Poly by Google', '3oFfQCSsUmQ'), 'props'),
+  realiste('souris', 'souris.gltf', 0.038, polyPizza('Poly by Google', '6ikB7PIRVyd'), 'props'),
+  realiste('portable', 'laptop-moderne.gltf', 0.2, polyPizza('Poly by Google', 'fEYeMIiRNHM'), 'props'),
+  realiste(
+    'double-ecran',
+    'double-ecran-bras.gltf',
+    0.917,
+    polyPizza('involuntary tsetse', 'c9fdvmLhrsT'),
+    'props',
+  ),
+  realiste('lampe-bureau', 'lampe-bureau.gltf', 0.893, polyHaven('Yann Kervran, Kuutti Siitonen', 'desk_lamp_arm_01'), 'props'),
+  realiste('tour-pc', 'tour-pc.gltf', 0.335, polyPizza('CreativeTrio', '7KNoiQlSxi', true), 'hardware'),
+
+  // ------------------------------------------------- accueil et detente
+  realiste('comptoir-accueil', 'comptoir-accueil.gltf', 1.058, polyPizza('Quaternius', 'zpURbFzEbv', true)),
+  realiste('canape', 'canape-accueil.gltf', 1.118, polyHaven('Fran Calvente', 'sofa_03')),
+  realiste('fauteuil', 'fauteuil-accueil.gltf', 1.023, polyHaven('Vibrant Nordic', 'modern_arm_chair_01')),
+  realiste('table-basse', 'table-basse.gltf', 0.39, polyHaven('Amin', 'modern_coffee_table_01')),
+  realiste('televiseur', 'tv-plate.gltf', 0.824, polyPizza('Alex Safayan', 'cQ6pt8VHR7G'), 'props'),
+  realiste('plante-pot', 'plante-pot.gltf', 0.84, polyHaven('Rico Cilliers', 'potted_plant_02')),
+
+  // ------------------------------------------------------- rangements
+  realiste('etagere-ouverte', 'bibliotheque.gltf', 2.08, polyHaven('Gabriel Radic', 'Shelf_01')),
+  realiste('etagere-large', 'etagere-metal.gltf', 2.14, polyHaven('James Ray Cock', 'steel_frame_shelves_01')),
+  realiste('armoire-tiroirs', 'armoire-tiroirs.gltf', 1.881, polyHaven('Ulan Cabanilla', 'drawer_cabinet')),
+  realiste('classeur', 'classeur.gltf', 1.3, polyPizza('J-Toastie', '9732ObD3OY')),
+  realiste('imprimante', 'imprimante-copieur.gltf', 1.1, polyPizza('Bruno Oliveira', 'bgNnmejxBa-')),
+
+  // ---------------------------------------------- salle reseau, datacenter
+  realiste('baie-serveur', 'baie-serveur.gltf', 2.0, polyPizza('Jeremy Eyring', '6ijQclm8jxw'), 'hardware'),
+  realiste('cables-reseau', 'cables-reseau.gltf', 0.108, polyPizza('Jeremy Eyring', '9vCAxZ5BSLO'), 'props'),
+  realiste('routeur', 'routeur.gltf', 0.174, polyPizza('J-Toastie', '6UHtXKKQJy'), 'hardware'),
+
+  // ------------------------------------------------------------ labos
+  realiste('chaise', 'chaise-labo.gltf', 1.006, polyHaven('Ethan Place', 'SchoolChair_01')),
+  realiste('table-labo', 'table-labo.gltf', 0.883, polyHaven('Ethan Place', 'SchoolDesk_01')),
+  realiste('tableau-blanc', 'tableau-blanc.gltf', 0.87, polyPizza('Poly by Google', '3H2QAoXoHnC'), 'props'),
+
+  // ------------------------------------------------------------ couloir
+  realiste('fontaine-eau', 'fontaine-eau.gltf', 1.0, polyPizza('J-Toastie', 'zWi9p5FSxD')),
+  realiste('extincteur', 'extincteur.gltf', 0.658, polyHaven('UM JOORIN', 'korean_fire_extinguisher_01'), 'props'),
+  realiste('horloge', 'horloge-murale.gltf', 0.32, polyHaven('PierreB3D', 'wall_clock'), 'props'),
+  realiste('cadre-affiche', 'cadre-affiche.gltf', 0.841, polyHaven('James Ray Cock', 'hanging_picture_frame_01'), 'props'),
+
+  // ---------------------------------------------------------- exterieur
+  realiste('banc-exterieur', 'banc-exterieur.gltf', 0.889, polyHaven('Kirill Sannikov', 'painted_wooden_bench'), 'environment'),
+  realiste('lampadaire', 'lampadaire.gltf', 3.871, polyHaven('Josh Dean', 'street_lamp_01'), 'environment'),
+  realiste('arbre-pin', 'arbre-pin.gltf', 5.0, polyPizza('Quaternius', '79gmlLnweB', true), 'environment'),
+  realiste('velo', 'velo.gltf', 1.023, polyPizza('Poly by Google', '19VoUuA2pcN'), 'environment'),
+  realiste('arceau-velo', 'arceau-velo.gltf', 0.833, polyPizza('J-Toastie', 'DzsJ2LPVKZ'), 'environment'),
+
+  // ------------------------- petits accessoires sans equivalent realiste
+  // Cartons, livres, corbeille, petites plantes, cafe, radio, enceinte,
+  // portemanteau, tabouret et table d appoint restent Kenney CC0 : aucun
+  // equivalent libre credible n a ete trouve, et ce sont de petits objets.
   mobilier('table-appoint', 'sideTable.glb', 0.55),
-  mobilier('etagere-ouverte', 'bookcaseOpen.glb', 1.8),
-  mobilier('etagere-large', 'bookcaseClosedWide.glb', 1.1),
   mobilier('tabouret', 'stoolBar.glb', 0.75),
   mobilier('portemanteau', 'coatRackStanding.glb', 1.75),
-
-  // ------------------------------------------------------- postes et ecrans
-  mobilier('ecran', 'computerScreen.glb', 0.42),
-  mobilier('clavier', 'computerKeyboard.glb', 0.03),
-  mobilier('souris', 'computerMouse.glb', 0.035),
-  mobilier('portable', 'laptop.glb', 0.24),
-  mobilier('televiseur', 'televisionModern.glb', 0.62),
-
-  // ------------------------------------------------------------ accessoires
-  mobilier('plante-pot', 'pottedPlant.glb', 1.05),
   mobilier('plante-petite-a', 'plantSmall1.glb', 0.34),
   mobilier('plante-petite-b', 'plantSmall2.glb', 0.3),
   mobilier('carton-ouvert', 'cardboardBoxOpen.glb', 0.34),
   mobilier('carton-ferme', 'cardboardBoxClosed.glb', 0.32),
   mobilier('livres', 'books.glb', 0.2),
   mobilier('corbeille', 'trashcan.glb', 0.4),
-  mobilier('tapis', 'rugRectangle.glb', 0.01),
   mobilier('machine-cafe', 'kitchenCoffeeMachine.glb', 0.34),
   mobilier('enceinte', 'speakerSmall.glb', 0.26),
   mobilier('radio', 'radio.glb', 0.18),
-  mobilier('plafonnier', 'lampSquareCeiling.glb', 0.12, 'plafond'),
 
   // ------------------------------------------------------------ personnages
   // L ordre suit les NPC de npc.ts : accueil, utilisatrice, utilisateur,
   // technicien, responsable, formateur. Six modeles differents.
+  // Fichiers .gltf texte (base64 embarque) : le canal de publication ne
+  // transporte que du texte, comme pour les objets realistes ci-dessus.
   personnage('personne-a', 'character-a.gltf', 1.74, 1.74, 'Business_Female_01 (Lea, accueil)'),
   personnage('personne-b', 'character-b.gltf', 1.73, 1.728, 'Business_Female_02 (Camille, utilisatrice)'),
   personnage('personne-c', 'character-c.gltf', 1.8, 1.796, 'Business_Male_07 (Thomas, utilisateur)'),
