@@ -2,8 +2,8 @@
  * Service de dialogue libre (lot D) : le point d'entrée unique.
  *
  * `repondrePersonnage` cadre la question avec l'âme du personnage et sa
- * mémoire propre, tente réellement le modèle local partagé (Qwen 1,5B,
- * puis 0,5B, voir `moteur.ts`), relit la réponse, et ne bascule sur le
+ * mémoire propre, tente réellement le modèle local partagé (petit Qwen 0,5B
+ * dans un worker, voir `moteur.ts`), relit la réponse, et ne bascule sur le
  * dialogue classique écrit qu'en tout dernier recours, après échec réel
  * de toutes les tentatives. L'échange est mémorisé localement, par
  * personnage, quelle que soit la source de la réponse.

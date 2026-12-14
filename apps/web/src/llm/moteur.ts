@@ -1,36 +1,37 @@
 /**
- * Moteur LLM partagé des personnages (lot D).
+ * Moteur LLM partagé des personnages.
  *
- * Un seul modèle, chargé paresseusement dans le navigateur, sert les six
- * personnages (le cadrage par personnage vit dans `cadrage.ts`). Rien
- * n'est téléchargé avant la première question libre : la bibliothèque
- * Transformers.js vient d'un CDN épinglé, le modèle de Hugging Face, et
- * les deux sont ensuite servis par le cache du navigateur
- * (Cache API, activée par défaut dans Transformers.js). Aucun serveur,
- * aucun compte, aucune clé.
+ * Un seul petit modèle, chargé paresseusement dans un worker du
+ * navigateur, sert les six personnages (le cadrage par personnage vit
+ * dans `cadrage.ts`). Rien n'est téléchargé avant la première question
+ * libre envoyée : la bibliothèque Transformers.js vient d'un CDN
+ * épinglé, le modèle de Hugging Face, et les deux sont ensuite servis
+ * par le cache du navigateur (Cache API). Aucun serveur, aucun compte.
  *
- * Automatisme demandé : on tente réellement le modèle, dans l'ordre, et
- * on ne bascule sur le dialogue classique qu'après échec réel de toutes
- * les tentatives. Aucun refus préventif sur estimation (pas de test
- * `navigator.gpu`, de mémoire ou d'appareil pour renoncer d'avance) :
- * chaque tentative échoue ou réussit pour de vrai, avec un délai maximal.
+ * Historique : la première version tentait Qwen2.5-1.5B (~1,22 Go) sur
+ * le fil principal. Chez Patrik, le chargement a gelé le site et la
+ * bascule vers le 0,5B n'est jamais arrivée : le délai maximal
+ * abandonnait l'attente sans annuler le chargement sous-jacent, qui
+ * continuait de consommer mémoire et fil principal. Décision de
+ * Patrik le 2026-12-14 : le 1,5B est retiré, seul le petit Qwen 0,5B
+ * reste, et tout le travail lourd vit dans un worker isolé
+ * (`worker-llm.ts`) que le fil principal peut terminer à tout moment
+ * (annulation par l'utilisateur, délai dépassé, échec) pour libérer
+ * réellement la mémoire avant la tentative suivante ou le repli
+ * classique. Le rendu 3D ne gèle plus pendant le chargement.
  *
- * Ordre validé par Patrik, de la meilleure tentative à la plus dégradée :
- * 1. Qwen2.5-1.5B-Instruct q4f16 sur WebGPU (fichier modèle de
- *    1 221 878 940 octets, soit ~1,22 Go, + ~7 Mo de tokenizer) :
- *    multilingue, français nettement meilleur qu'un 0,5B.
- * 2. Qwen2.5-0.5B-Instruct q4f16 sur WebGPU (~483 Mo) si le 1,5B a
- *    réellement échoué (mémoire GPU, téléchargement, génération).
- * 3. Le même Qwen 0,5B en q4 sur WASM/CPU (~512 Mo) pour les navigateurs
- *    sans WebGPU utilisable ; génération plus lente.
- * Ensuite seulement, le dialogue classique, en tout dernier recours.
- *
- * Les deux Qwen sont sous Apache-2.0. Gemma a été écarté : licence
- * restrictive et, à qualité comparable, pas plus léger. Voir
- * docs/llm-personnages.md pour les tailles et licences vérifiées.
+ * Tentatives, de la meilleure à la plus dégradée :
+ * 1. Qwen2.5-0.5B-Instruct q4f16 sur WebGPU (~483 Mo + ~7 Mo de
+ *    tokenizer) : quantization la plus légère viable, français correct
+ *    pour des répliques courtes cadrées.
+ * 2. Le même Qwen 0,5B en q4 sur WASM/CPU (~512 Mo) si WebGPU a
+ *    réellement échoué ou n'est pas exposé ; génération plus lente.
+ * Ensuite seulement, le dialogue classique, en tout dernier recours
+ * après échec réel. Qwen est sous Apache-2.0.
  */
 
 import type { MessageChat } from './cadrage.ts';
+import type { MessageDepuisWorker, MessageVersWorker } from './worker-llm.ts';
 
 export type EtatMoteur = 'repos' | 'chargement' | 'pret' | 'generation' | 'repli';
 
@@ -49,15 +50,6 @@ export interface TentativeModele {
 }
 
 export const TENTATIVES_MODELE: readonly TentativeModele[] = [
-  {
-    modele: 'onnx-community/Qwen2.5-1.5B-Instruct',
-    dtype: 'q4f16',
-    device: 'webgpu',
-    libelle: 'Qwen2.5 1,5B · WebGPU',
-    tailleMo: 1222,
-    timeoutChargementMs: 600_000,
-    timeoutGenerationMs: 90_000,
-  },
   {
     modele: 'onnx-community/Qwen2.5-0.5B-Instruct',
     dtype: 'q4f16',
@@ -78,7 +70,7 @@ export const TENTATIVES_MODELE: readonly TentativeModele[] = [
   },
 ];
 
-/** Bibliothèque épinglée, chargée seulement à la première question libre. */
+/** Bibliothèque épinglée, chargée dans le worker à la première question. */
 export const URL_BIBLIOTHEQUE_LLM = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 
 export interface InstantaneMoteur {
@@ -91,90 +83,124 @@ export interface InstantaneMoteur {
   dernierEchec?: string;
 }
 
-/** Générateur prêt : messages cadrés → texte brut du modèle. */
-export type GenerateurLlm = (messages: readonly MessageChat[]) => Promise<string>;
+/**
+ * Générateur prêt : messages cadrés → texte brut du modèle.
+ * `annuler` termine le worker sous-jacent : chargement ou génération
+ * en cours s'arrêtent pour de vrai et la mémoire est libérée.
+ */
+export interface GenerateurLlm {
+  (messages: readonly MessageChat[]): Promise<string>;
+  annuler?: () => void;
+}
 
 /**
  * Charge une tentative et rend un générateur. Injectable pour les tests :
- * le chargeur par défaut importe Transformers.js depuis le CDN.
+ * le chargeur par défaut lance le worker isolé.
  */
 export type ChargeurModele = (
   tentative: TentativeModele,
   onProgression: (progression: number) => void,
+  /** Le chargeur y dépose son annulation dès qu'elle existe (worker). */
+  enregistrerAnnulation?: (annuler: () => void) => void,
 ) => Promise<GenerateurLlm>;
 
-interface PipelineTexte {
-  (messages: readonly MessageChat[], options: Record<string, unknown>): Promise<unknown>;
-  dispose?: () => Promise<void> | void;
+/** Erreur d'annulation volontaire : ne dégrade pas vers une autre tentative. */
+export class AnnulationLlm extends Error {
+  constructor() {
+    super('Chargement du modèle annulé');
+    this.name = 'AnnulationLlm';
+  }
 }
 
-interface ModuleTransformers {
-  pipeline: (
-    tache: string,
-    modele: string,
-    options: Record<string, unknown>,
-  ) => Promise<PipelineTexte>;
-  env?: { useBrowserCache?: boolean; allowLocalModels?: boolean };
+interface TravailWorker {
+  resolve: (texte: string) => void;
+  reject: (erreur: Error) => void;
 }
 
-function extraireTexte(sortie: unknown): string {
-  const premier = Array.isArray(sortie) ? sortie[0] : sortie;
-  if (typeof premier === 'object' && premier !== null && 'generated_text' in premier) {
-    const genere = (premier as { generated_text: unknown }).generated_text;
-    if (typeof genere === 'string') return genere;
-    if (Array.isArray(genere)) {
-      const dernier = genere[genere.length - 1] as { content?: unknown } | undefined;
-      if (typeof dernier?.content === 'string') return dernier.content;
+/**
+ * Chargeur réel : un worker par tentative. Toute erreur, annulation ou
+ * délai dépassé termine le worker ; rien ne continue en arrière-plan.
+ */
+export const chargeurWorker: ChargeurModele = (tentative, onProgression, enregistrerAnnulation) =>
+  new Promise<GenerateurLlm>((resolveChargement, rejectChargement) => {
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./worker-llm.ts', import.meta.url), { type: 'module' });
+    } catch (erreur) {
+      rejectChargement(erreur instanceof Error ? erreur : new Error(String(erreur)));
+      return;
     }
-  }
-  throw new Error('Réponse du modèle illisible');
-}
+    let termine = false;
+    let prochainId = 1;
+    const travaux = new Map<number, TravailWorker>();
+    let chargementRegle = false;
 
-/** Chargeur réel : import dynamique CDN, hors bundle initial et paresseux. */
-export const chargeurTransformersJs: ChargeurModele = async (tentative, onProgression) => {
-  const module = (await import(/* @vite-ignore */ URL_BIBLIOTHEQUE_LLM)) as ModuleTransformers;
-  if (module.env) {
-    // Cache navigateur explicite : le modèle n'est téléchargé qu'une fois.
-    module.env.useBrowserCache = true;
-    module.env.allowLocalModels = false;
-  }
-  const pipeline = await module.pipeline('text-generation', tentative.modele, {
-    device: tentative.device,
-    dtype: tentative.dtype,
-    progress_callback: (info: { status?: string; progress?: number }) => {
-      if (typeof info.progress === 'number') onProgression(Math.round(info.progress));
-    },
-  });
-  return async (messages) => {
-    const sortie = await pipeline(messages, {
-      max_new_tokens: 90,
-      do_sample: true,
-      temperature: 0.6,
-      top_p: 0.9,
-      repetition_penalty: 1.15,
-    });
-    return extraireTexte(sortie);
-  };
-};
+    const terminer = (erreur: Error): void => {
+      if (termine) return;
+      termine = true;
+      worker.terminate();
+      if (!chargementRegle) {
+        chargementRegle = true;
+        rejectChargement(erreur);
+      }
+      for (const travail of travaux.values()) travail.reject(erreur);
+      travaux.clear();
+    };
 
-function avecTimeout<T>(promesse: Promise<T>, ms: number, libelle: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const minuteur = setTimeout(
-      () => reject(new Error(`${libelle} : délai dépassé (${Math.round(ms / 1000)} s)`)),
-      ms,
-    );
-    promesse.then(
-      (valeur) => {
-        clearTimeout(minuteur);
-        resolve(valeur);
-      },
-      (erreur: unknown) => {
-        clearTimeout(minuteur);
-        reject(erreur instanceof Error ? erreur : new Error(String(erreur)));
-      },
-    );
+    const generateur: GenerateurLlm = (messages) =>
+      new Promise<string>((resolve, reject) => {
+        if (termine) {
+          reject(new Error('Modèle arrêté'));
+          return;
+        }
+        const id = prochainId;
+        prochainId += 1;
+        travaux.set(id, { resolve, reject });
+        const message: MessageVersWorker = { type: 'generer', id, messages };
+        worker.postMessage(message);
+      });
+    generateur.annuler = () => terminer(new AnnulationLlm());
+    enregistrerAnnulation?.(() => terminer(new AnnulationLlm()));
+
+    worker.onmessage = (evenement: MessageEvent<MessageDepuisWorker>) => {
+      const message = evenement.data;
+      switch (message.type) {
+        case 'progression':
+          onProgression(message.progression);
+          break;
+        case 'pret':
+          if (!chargementRegle) {
+            chargementRegle = true;
+            resolveChargement(generateur);
+          }
+          break;
+        case 'reponse': {
+          const travail = travaux.get(message.id);
+          travaux.delete(message.id);
+          travail?.resolve(message.texte);
+          break;
+        }
+        case 'echec': {
+          const erreur = new Error(message.message);
+          if (message.id === undefined) {
+            // Échec de chargement : ce worker ne servira plus.
+            terminer(erreur);
+          } else {
+            const travail = travaux.get(message.id);
+            travaux.delete(message.id);
+            travail?.reject(erreur);
+          }
+          break;
+        }
+      }
+    };
+    worker.onerror = (evenement) => {
+      terminer(new Error(evenement.message || 'Erreur du worker du modèle'));
+    };
+
+    const message: MessageVersWorker = { type: 'charger', tentative };
+    worker.postMessage(message);
   });
-}
 
 function messageErreur(erreur: unknown): string {
   const brut = erreur instanceof Error ? erreur.message : String(erreur);
@@ -182,9 +208,9 @@ function messageErreur(erreur: unknown): string {
 }
 
 /**
- * Moteur partagé : un modèle en mémoire, des générations sérialisées
- * (deux personnages ne génèrent jamais en même temps sur le même modèle),
- * un état observable pour l'indicateur discret de l'interface.
+ * Moteur partagé : un modèle en mémoire dans son worker, des
+ * générations sérialisées, un état observable pour l'interface, et une
+ * annulation réelle à tout moment.
  */
 export class MoteurLlmPartage {
   private readonly chargeur: ChargeurModele;
@@ -192,12 +218,14 @@ export class MoteurLlmPartage {
   private generateur: GenerateurLlm | undefined;
   private indexPret: number | undefined;
   private chargementEnCours: Promise<boolean> | undefined;
+  /** Générateur de la tentative en cours de chargement (annulable). */
+  private annulerChargement: (() => void) | undefined;
   private file: Promise<unknown> = Promise.resolve();
   private instantane: InstantaneMoteur = { etat: 'repos' };
   private readonly auditeurs = new Set<(instantane: InstantaneMoteur) => void>();
 
   constructor(
-    chargeur: ChargeurModele = chargeurTransformersJs,
+    chargeur: ChargeurModele = chargeurWorker,
     tentatives: readonly TentativeModele[] = TENTATIVES_MODELE,
   ) {
     this.chargeur = chargeur;
@@ -219,7 +247,22 @@ export class MoteurLlmPartage {
   }
 
   /**
-   * Précharge le modèle (première intention libre) sans bloquer
+   * Annule le chargement ou la génération en cours : le worker est
+   * terminé, la mémoire libérée, l'état revient au repos. La question
+   * en cours reçoit alors la réponse classique, sans autre tentative.
+   */
+  annuler(): void {
+    this.annulerChargement?.();
+    this.generateur?.annuler?.();
+    this.generateur = undefined;
+    this.indexPret = undefined;
+    if (this.instantane.etat === 'chargement' || this.instantane.etat === 'generation') {
+      this.publier({ etat: 'repos' });
+    }
+  }
+
+  /**
+   * Précharge le modèle (première question libre) sans bloquer
    * l'interface. Rend vrai si une tentative a réellement abouti.
    */
   precharger(): Promise<boolean> {
@@ -233,19 +276,67 @@ export class MoteurLlmPartage {
   private async chargerTentative(index: number): Promise<GenerateurLlm> {
     const tentative = this.tentatives[index] as TentativeModele;
     this.publier({ etat: 'chargement', tentative, progression: 0 });
-    const generateur = await avecTimeout(
-      this.chargeur(tentative, (progression) => {
-        if (this.instantane.etat === 'chargement') {
-          this.publier({ etat: 'chargement', tentative, progression });
-        }
-      }),
-      tentative.timeoutChargementMs,
-      `Chargement ${tentative.libelle}`,
-    );
-    this.generateur = generateur;
-    this.indexPret = index;
-    this.publier({ etat: 'pret', tentative });
-    return generateur;
+    // Le chargeur dépose son annulation dès la création du worker :
+    // annulation et délai dépassé terminent le worker, mémoire libérée.
+    let minuteur: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const generateur = await new Promise<GenerateurLlm>((resolve, reject) => {
+        let regle = false;
+        const finir = (action: () => void): void => {
+          if (regle) return;
+          regle = true;
+          action();
+        };
+        let annulerWorker: (() => void) | undefined;
+        this.annulerChargement = () => {
+          annulerWorker?.();
+          finir(() => reject(new AnnulationLlm()));
+        };
+        minuteur = setTimeout(() => {
+          // Délai dépassé : worker terminé pour de vrai, pas seulement
+          // attente abandonnée comme dans la première version.
+          annulerWorker?.();
+          finir(() =>
+            reject(
+              new Error(
+                `Chargement ${tentative.libelle} : délai dépassé (${Math.round(tentative.timeoutChargementMs / 1000)} s)`,
+              ),
+            ),
+          );
+        }, tentative.timeoutChargementMs);
+        this.chargeur(
+          tentative,
+          (progression) => {
+            if (this.instantane.etat === 'chargement') {
+              this.publier({ etat: 'chargement', tentative, progression });
+            }
+          },
+          (annuler) => {
+            annulerWorker = annuler;
+          },
+        ).then(
+          (charge) => {
+            if (regle) {
+              // Chargement abandonné entre-temps : worker terminé.
+              charge.annuler?.();
+              return;
+            }
+            finir(() => resolve(charge));
+          },
+          (erreur: unknown) =>
+            finir(() => reject(erreur instanceof Error ? erreur : new Error(String(erreur)))),
+        );
+      }).catch((erreur: unknown) => {
+        throw erreur;
+      });
+      this.generateur = generateur;
+      this.indexPret = index;
+      this.publier({ etat: 'pret', tentative });
+      return generateur;
+    } finally {
+      if (minuteur) clearTimeout(minuteur);
+      this.annulerChargement = undefined;
+    }
   }
 
   private async chargerPremiereTentativePossible(): Promise<boolean> {
@@ -255,7 +346,12 @@ export class MoteurLlmPartage {
         await this.chargerTentative(index);
         return true;
       } catch (erreur) {
+        if (erreur instanceof AnnulationLlm) {
+          this.publier({ etat: 'repos' });
+          return false;
+        }
         dernierEchec = messageErreur(erreur);
+        this.generateur?.annuler?.();
         this.generateur = undefined;
         this.indexPret = undefined;
       }
@@ -269,19 +365,16 @@ export class MoteurLlmPartage {
 
   /**
    * Génère une réponse, en essayant réellement chaque tentative dans
-   * l'ordre (chargement puis génération) avant de renoncer. Lève une
-   * erreur seulement quand toutes ont échoué : c'est le signal du repli
-   * classique, en tout dernier recours.
+   * l'ordre avant de renoncer. Lève une erreur seulement quand toutes
+   * ont échoué (ou annulation) : c'est le signal du repli classique.
    */
   generer(messages: readonly MessageChat[]): Promise<string> {
     const tache = this.file.then(() => this.genererEnSerie(messages));
-    // La file survit à un échec : la génération suivante repart proprement.
     this.file = tache.catch(() => undefined);
     return tache;
   }
 
   private async genererEnSerie(messages: readonly MessageChat[]): Promise<string> {
-    // Attendre un préchargement déjà lancé plutôt que de le doubler.
     if (this.chargementEnCours) await this.chargementEnCours.catch(() => false);
     let dernierEchec: string | undefined;
     const depart = this.indexPret ?? 0;
@@ -293,17 +386,40 @@ export class MoteurLlmPartage {
             ? this.generateur
             : await this.chargerTentative(index);
         this.publier({ etat: 'generation', tentative });
-        const texte = await avecTimeout(
-          generateur(messages),
-          tentative.timeoutGenerationMs,
-          `Génération ${tentative.libelle}`,
-        );
+        const texte = await new Promise<string>((resolve, reject) => {
+          const minuteur = setTimeout(() => {
+            // Délai dépassé : on termine le worker, la mémoire est
+            // libérée avant la tentative suivante.
+            generateur.annuler?.();
+            reject(
+              new Error(
+                `Génération ${tentative.libelle} : délai dépassé (${Math.round(tentative.timeoutGenerationMs / 1000)} s)`,
+              ),
+            );
+          }, tentative.timeoutGenerationMs);
+          generateur(messages).then(
+            (valeur) => {
+              clearTimeout(minuteur);
+              resolve(valeur);
+            },
+            (erreur: unknown) => {
+              clearTimeout(minuteur);
+              reject(erreur instanceof Error ? erreur : new Error(String(erreur)));
+            },
+          );
+        });
         this.publier({ etat: 'pret', tentative });
         return texte;
       } catch (erreur) {
+        if (erreur instanceof AnnulationLlm) {
+          this.generateur = undefined;
+          this.indexPret = undefined;
+          this.publier({ etat: 'repos' });
+          throw erreur;
+        }
         dernierEchec = messageErreur(erreur);
-        // Cette tentative a réellement échoué : on dégrade vers la
-        // suivante (autre moteur d'exécution ou modèle plus petit).
+        // Tentative réellement échouée : worker terminé, on dégrade.
+        this.generateur?.annuler?.();
         this.generateur = undefined;
         this.indexPret = undefined;
       }

@@ -1080,6 +1080,10 @@
 .dialogue-libre__pastille--repli {
   background: #c0504d;
 }
+.dialogue-libre__progression {
+  width: 100%;
+  height: 6px;
+}
 .dialogue-libre__historique {
   display: flex;
   flex-direction: column;

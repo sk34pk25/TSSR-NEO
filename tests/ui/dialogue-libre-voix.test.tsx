@@ -22,7 +22,7 @@ vi.mock('../../apps/web/src/llm/voix.ts', () => ({
 
 vi.mock('../../apps/web/src/llm/moteur.ts', () => ({
   moteurPartage: {
-    etat: { etat: 'pret', tentative: { libelle: 'Qwen 1,5B', tailleMo: 1220 } },
+    etat: { etat: 'pret', tentative: { libelle: 'Qwen2.5 0,5B · WebGPU', tailleMo: 483 } },
     abonner: () => () => undefined,
     precharger: () => precharger(),
   },
@@ -91,13 +91,16 @@ describe('dialogue libre branche sur la voix du campus (lot C)', () => {
     // Pas de bouton voix propre : le bouton couper du campus gouverne.
     expect(screen.queryByRole('button', { name: /^Voix / })).not.toBeInTheDocument();
 
+    // Focus et saisie ne chargent rien non plus (retour Patrik
+    // 2026-12-14 : le gros chargement au clic gelait le site).
     await utilisateur.click(screen.getByLabelText(`Votre question à ${npc.nom}`));
-    expect(precharger).toHaveBeenCalledTimes(1);
     await utilisateur.type(
       screen.getByLabelText(`Votre question à ${npc.nom}`),
       'Depuis quand ?',
     );
+    expect(precharger).not.toHaveBeenCalled();
     await utilisateur.click(screen.getByRole('button', { name: 'Demander' }));
+    expect(precharger).toHaveBeenCalledTimes(1);
 
     await waitFor(() =>
       expect(onReponseLibre).toHaveBeenCalledWith(

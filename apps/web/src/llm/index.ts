@@ -1,7 +1,7 @@
 /**
  * Dialogue libre des personnages (lot D) — point d'entrée public.
  *
- * Modèle local partagé (Qwen 1,5B puis 0,5B), âme et mémoire strictement
+ * Modèle local partagé (petit Qwen 0,5B en worker isolé), âme et mémoire strictement
  * séparées par personnage, voix TTS par personnage, micro Whisper local.
  * Voir docs/llm-personnages.md.
  */

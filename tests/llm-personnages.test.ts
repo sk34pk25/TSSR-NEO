@@ -1,6 +1,6 @@
 /**
  * Lot D — LLM des personnages : cadrage, mémoire isolée, chaîne de
- * tentatives réelle (Qwen 1,5B → 0,5B → classique), voix, micro.
+ * tentatives réelle (petit Qwen 0,5B WebGPU → WASM → classique), voix, micro.
  * Aucun vrai modèle n'est téléchargé ici : le chargeur est injecté.
  */
 import {
@@ -199,14 +199,13 @@ describe('mémoire locale bornée et isolée', () => {
 });
 
 describe('chaîne de tentatives du moteur partagé', () => {
-  it('ordre validé : Qwen 1,5B WebGPU, puis 0,5B WebGPU, puis 0,5B WASM', () => {
+  it('ordre validé : petit Qwen 0,5B seul, WebGPU puis WASM, aucun 1,5B', () => {
     expect(TENTATIVES_MODELE.map((t) => [t.modele, t.device])).toEqual([
-      ['onnx-community/Qwen2.5-1.5B-Instruct', 'webgpu'],
       ['onnx-community/Qwen2.5-0.5B-Instruct', 'webgpu'],
       ['onnx-community/Qwen2.5-0.5B-Instruct', 'wasm'],
     ]);
-    expect(TENTATIVES_MODELE[0]?.tailleMo).toBe(1222);
-    expect(TENTATIVES_MODELE[1]?.tailleMo).toBe(483);
+    expect(TENTATIVES_MODELE[0]?.tailleMo).toBe(483);
+    expect(TENTATIVES_MODELE[1]?.tailleMo).toBe(512);
   });
 
   it('tente réellement chaque modèle avant de renoncer', async () => {
@@ -219,17 +218,13 @@ describe('chaîne de tentatives du moteur partagé', () => {
     const moteur = new MoteurLlmPartage(chargeur);
     const texte = await moteur.generer([{ role: 'user', content: 'Bonjour' }]);
     expect(texte).toBe('Réponse WASM.');
-    expect(essayees).toEqual([
-      'Qwen2.5 1,5B · WebGPU',
-      'Qwen2.5 0,5B · WebGPU',
-      'Qwen2.5 0,5B · CPU (WASM)',
-    ]);
+    expect(essayees).toEqual(['Qwen2.5 0,5B · WebGPU', 'Qwen2.5 0,5B · CPU (WASM)']);
     expect(moteur.etat.etat).toBe('pret');
   });
 
   it('un échec de génération dégrade aussi vers le modèle suivant', async () => {
     const chargeur: ChargeurModele = async (tentative) => async () => {
-      if (tentative.modele.includes('1.5B')) throw new Error('mémoire GPU');
+      if (tentative.device === 'webgpu') throw new Error('mémoire GPU');
       return 'Réponse du 0,5B.';
     };
     const moteur = new MoteurLlmPartage(chargeur);
@@ -246,9 +241,9 @@ describe('chaîne de tentatives du moteur partagé', () => {
     };
     const moteur = new MoteurLlmPartage(chargeur);
     await expect(moteur.generer([{ role: 'user', content: 'Salut' }])).rejects.toThrow(
-      /3 tentatives/,
+      /2 tentatives/,
     );
-    expect(appels).toBe(3);
+    expect(appels).toBe(2);
     expect(moteur.etat.etat).toBe('repli');
     expect(moteur.etat.dernierEchec).toContain('hors ligne');
   });
@@ -270,6 +265,52 @@ describe('chaîne de tentatives du moteur partagé', () => {
       moteur.generer([{ role: 'user', content: 'c' }]),
     ]);
     expect(maxEnCours).toBe(1);
+  });
+
+  it('annuler pendant le chargement termine le worker et revient au repos', async () => {
+    let annulations = 0;
+    const chargeur: ChargeurModele = (_tentative, _progression, enregistrerAnnulation) =>
+      new Promise(() => {
+        enregistrerAnnulation?.(() => {
+          annulations += 1;
+        });
+      });
+    const moteur = new MoteurLlmPartage(chargeur);
+    const chargement = moteur.precharger();
+    moteur.annuler();
+    await expect(chargement).resolves.toBe(false);
+    expect(annulations).toBe(1);
+    expect(moteur.etat.etat).toBe('repos');
+  });
+
+  it('un délai de chargement dépassé termine le worker avant de dégrader', async () => {
+    const annulees: string[] = [];
+    const chargeur: ChargeurModele = (tentative, _progression, enregistrerAnnulation) => {
+      if (tentative.device === 'wasm') return Promise.resolve(async () => 'Réponse WASM.');
+      return new Promise(() => {
+        enregistrerAnnulation?.(() => annulees.push(tentative.libelle));
+      });
+    };
+    const tentatives = TENTATIVES_MODELE.map((t) => ({ ...t, timeoutChargementMs: 20 }));
+    const moteur = new MoteurLlmPartage(chargeur, tentatives);
+    await expect(moteur.generer([{ role: 'user', content: 'Bonjour' }])).resolves.toBe(
+      'Réponse WASM.',
+    );
+    expect(annulees).toEqual(['Qwen2.5 0,5B · WebGPU']);
+  });
+
+  it('un échec complet ne plante rien : repli classique via le service', async () => {
+    const stockage = stockageMemoire();
+    const chargeur: ChargeurModele = async () => {
+      throw new Error('worker tué (mémoire)');
+    };
+    const moteur = new MoteurLlmPartage(chargeur);
+    const reponse = await repondrePersonnage(camille, 'Depuis quand exactement ?', {
+      moteur,
+      stockage,
+    });
+    expect(reponse.source).toBe('classique');
+    expect(moteur.etat.etat).toBe('repli');
   });
 });
 

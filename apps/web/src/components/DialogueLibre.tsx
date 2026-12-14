@@ -16,13 +16,13 @@ import type { ProfilPersonnage } from '../llm/personnages.ts';
  * Discussion libre avec un personnage (lot D).
  *
  * Point d'intégration minimal et documenté : `CampusInteraction` rend ce
- * composant sous le dialogue classique. Le modèle local (Qwen 1,5B,
- * puis 0,5B en cas d'échec réel) ne commence à se télécharger qu'à la
- * première intention libre (focus ou saisie dans le champ, micro) :
- * ouvrir un dialogue pour les seules questions classiques ne charge
- * rien (ni CDN, ni 1,22 Go), et les questions classiques restent
- * utilisables pendant le chargement. Le dialogue classique ne sert de
- * réponse libre qu'en tout dernier recours.
+ * composant sous le dialogue classique. Le petit modèle local
+ * (Qwen 0,5B, dans un worker isolé) ne commence à se télécharger qu'à
+ * la première question libre envoyée (ou au micro) : ouvrir un
+ * dialogue, cliquer dans le champ ou taper ne charge rien, et le
+ * campus reste fluide pendant le chargement, annulable à tout moment.
+ * Le dialogue classique ne sert de réponse libre qu'en tout dernier
+ * recours, après échec réel ou annulation.
  *
  * Voix : si `onReponse` est fourni (lot C, branchement effectif depuis
  * Campus3D via CampusInteraction), l'appelant possède la synthèse
@@ -43,7 +43,7 @@ interface DialogueLibreProps {
 function libelleEtat(instantane: InstantaneMoteur): string {
   switch (instantane.etat) {
     case 'repos':
-      return 'Modèle local : se chargera à votre première question libre';
+      return 'Modèle local léger : se chargera à votre première question envoyée';
     case 'chargement': {
       const tentative = instantane.tentative;
       const progression =
@@ -83,8 +83,8 @@ export function DialogueLibre({
   const personnage = { id: personnageId, nom, dialogue };
   const profil = profilPour(personnage);
 
-  // Chargement paresseux : seulement à la première intention libre,
-  // jamais à la simple ouverture du dialogue (classique sans coût).
+  // Chargement paresseux : seulement à la première question envoyée
+  // ou au micro, jamais à l'ouverture, au focus ou à la saisie.
   const chargementLanceRef = useRef(false);
   const demarrerChargement = (): void => {
     if (chargementLanceRef.current) return;
@@ -146,7 +146,24 @@ export function DialogueLibre({
           aria-hidden="true"
         />
         {libelleEtat(etat)}
+        {etat.etat === 'chargement' || etat.etat === 'generation' ? (
+          <button
+            type="button"
+            className="neo-btn neo-btn--sm neo-btn--ghost"
+            onClick={() => moteurPartage.annuler()}
+          >
+            Annuler le modèle
+          </button>
+        ) : null}
       </p>
+      {etat.etat === 'chargement' ? (
+        <progress
+          className="dialogue-libre__progression"
+          max={100}
+          value={etat.progression ?? 0}
+          aria-label="Progression du chargement du modèle local"
+        />
+      ) : null}
 
       {memoire.length > 0 ? (
         <div className="dialogue-libre__historique">
@@ -185,11 +202,7 @@ export function DialogueLibre({
           value={question}
           maxLength={500}
           placeholder={`Posez votre question à ${profil.nom.split(' ')[0]}…`}
-          onFocus={demarrerChargement}
-          onChange={(evenement) => {
-            demarrerChargement();
-            setQuestion(evenement.target.value);
-          }}
+          onChange={(evenement) => setQuestion(evenement.target.value)}
         />
         <button
           type="button"

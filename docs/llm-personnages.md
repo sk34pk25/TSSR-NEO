@@ -7,39 +7,40 @@ locale strictement séparée et sa voix. Aucun serveur, aucun compte,
 aucune clé. Le dialogue classique écrit reste en place et ne sert de
 réponse libre qu'en tout dernier recours.
 
-## Chaîne de tentatives (ordre validé par Patrik)
+## Chaîne de tentatives (décision de Patrik du 2026-12-14)
 
-On tente réellement chaque modèle, dans l'ordre, sans refus préventif
-sur estimation (aucun test d'appareil/mémoire pour renoncer d'avance).
-Chaque tentative a un délai maximal de chargement et de génération.
+La première version tentait Qwen2.5-1.5B (~1,22 Go) sur le fil
+principal : chez Patrik, le chargement a gelé le site et la bascule
+vers le 0,5B n'est jamais arrivée, car le délai maximal abandonnait
+l'attente sans annuler le chargement sous-jacent. Le 1,5B est donc
+retiré. Seul le petit Qwen 0,5B reste, dans un **worker isolé**
+(`apps/web/src/llm/worker-llm.ts`) : le fil principal et le rendu 3D
+ne gèlent plus, et annulation, délai dépassé ou échec terminent le
+worker pour libérer réellement la mémoire avant la tentative suivante
+ou le repli classique.
 
-| #   | Modèle                                        | Moteur   | Fichier modèle                                    | Licence                           |
-| --- | --------------------------------------------- | -------- | ------------------------------------------------- | --------------------------------- |
-| 1   | `onnx-community/Qwen2.5-1.5B-Instruct`, q4f16 | WebGPU   | 1 221 878 940 octets (~1,22 Go) + tokenizer ~7 Mo | Apache-2.0 (Qwen / Alibaba Cloud) |
-| 2   | `onnx-community/Qwen2.5-0.5B-Instruct`, q4f16 | WebGPU   | ~483 Mo (483 003 582 octets) + tokenizer ~7 Mo    | Apache-2.0                        |
-| 3   | `onnx-community/Qwen2.5-0.5B-Instruct`, q4    | WASM/CPU | ~512 Mo                                           | Apache-2.0                        |
-| —   | Dialogue classique écrit                      | —        | 0                                                 | —                                 |
+| #   | Modèle                                        | Moteur   | Fichier modèle                                  | Licence                   |
+| --- | --------------------------------------------- | -------- | ----------------------------------------------- | ------------------------- |
+| 1   | `onnx-community/Qwen2.5-0.5B-Instruct`, q4f16 | WebGPU   | ~483 Mo (483 003 582 octets) + tokenizer ~7 Mo  | Apache-2.0 (Qwen/Alibaba) |
+| 2   | `onnx-community/Qwen2.5-0.5B-Instruct`, q4    | WASM/CPU | ~512 Mo                                         | Apache-2.0                |
+| —   | Dialogue classique écrit                      | —        | 0                                               | —                         |
 
 Bibliothèque : Transformers.js (`@huggingface/transformers@4.3.2`,
-Apache-2.0), importée dynamiquement depuis jsDelivr **seulement à la
-première intention libre** (focus/saisie dans le champ de question ou
-micro) : rien dans le bundle initial, rien au chargement du campus,
-rien à la simple ouverture d'un dialogue classique. Le modèle vient de
-Hugging Face à cette première question libre, puis le cache du
-navigateur (Cache API) le sert ; les visites
-suivantes ne retéléchargent pas. Le code du lot D lui-même voyage dans
-le bloc paresseux du campus (quelques Ko).
+Apache-2.0), importée dans le worker **seulement à la première
+question libre envoyée** (ou au micro) : rien dans le bundle initial,
+rien au chargement du campus, rien à l'ouverture d'un dialogue, au
+focus ou à la saisie dans le champ. Le modèle vient de Hugging Face
+à cette première question, puis le cache du navigateur (Cache API)
+le sert ; les visites suivantes ne retéléchargent pas. Progression
+visible (barre + pourcentage + taille), bouton « Annuler le modèle »
+pendant chargement et génération. Sans WebGPU exposé, la tentative
+WebGPU échoue immédiatement et le WASM prend le relais sans
+téléchargement inutile.
 
 Pourquoi Qwen et pas Gemma : Gemma est sous licence restrictive et pas
-plus léger à qualité comparable ; Qwen2.5 est Apache-2.0, multilingue
-avec un bon français. Le 1,5B est le principal malgré ses ~1,22 Go :
-c'est le choix de Patrik, le 0,5B prend le relais en cas d'échec réel
-(mémoire GPU insuffisante, WebGPU absent, téléchargement ou génération
-en échec/délai dépassé).
-
-Limite honnête : un délai dépassé abandonne l'attente, mais le
-téléchargement sous-jacent peut continuer en arrière-plan dans le
-navigateur ; la tentative suivante démarre quand même.
+plus léger à qualité comparable ; Qwen2.5 est Apache-2.0, multilingue,
+français correct pour des répliques courtes cadrées. La q4f16 est la
+quantization la plus légère viable du 0,5B.
 
 ## Âme, cadrage, isolation
 
@@ -82,8 +83,8 @@ dans `tests/llm-personnages.test.ts`.
 ## Indicateur d'état
 
 Pastille discrète + libellé dans le dialogue : chargement (modèle,
-progression, taille du premier téléchargement), prêt, réflexion,
-repli classique.
+barre de progression, taille du premier téléchargement, bouton
+annuler), prêt, réflexion, repli classique.
 
 ## Point d'intégration
 
@@ -97,9 +98,9 @@ repli classique.
 
 ## Ce qui n'a pas pu être prouvé ici
 
-Le téléchargement réel des modèles (~1,22 Go) et la génération WebGPU
+Le téléchargement réel du modèle (~483 Mo) et la génération WebGPU
 n'ont pas été exécutés dans cet environnement (pas de navigateur/GPU) :
-la chaîne, le cadrage, la mémoire, l'isolation et le repli sont prouvés
-par tests unitaires avec chargeur injecté ; la qualité française réelle
-du Qwen 1,5B cadré et la latence restent à vérifier sur la machine de
-Patrik, premier dialogue ouvert.
+la chaîne, l'annulation, le délai qui termine le worker, le cadrage,
+la mémoire, l'isolation et le repli sont prouvés par tests unitaires
+avec chargeur injecté ; la fluidité réelle et la qualité française du
+Qwen 0,5B cadré restent à vérifier sur la machine de Patrik.
