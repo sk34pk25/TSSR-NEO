@@ -245,6 +245,10 @@ describe('postes Linux : assistant DHCP cible', () => {
     expect(script).toContain('/usr/local/lib/neo-dhcpd.sh');
     expect(script).toContain('U=/sbin/udhcpc');
     expect(script).toContain('"$U" -i eth0');
+    // Demande deposee de facon atomique (course CI run 78 : jeton lu vide).
+    expect(script).toContain('mv "/tmp/neo-dhcp/demande.$jeton.tmp" /tmp/neo-dhcp/demande');
+    expect(script).not.toContain('echo "$jeton" > /tmp/neo-dhcp/demande');
+    expect(script).toContain('if [ -n "$jeton" ]; then');
     // Aucun setuid general sur BusyBox.
     expect(script).not.toContain('chmod u+s');
     expect(script).not.toContain('4755');

@@ -159,6 +159,19 @@ export function scriptPreparation(poste: PosteSpec, etat: EtatReseauPoste): stri
    * le demande via un fichier de demande. Aucune commande arbitraire, aucun
    * setuid sur BusyBox (qui donnerait un shell root par lien symbolique).
    */
+  /*
+   * Echec CI du 2026-12-14 (run 78, fenetre-etroite + texte-agrandi) :
+   * « pas de reponse de l assistant reseau » alors que tout passait en
+   * local. Cause : course sur le fichier de demande. `echo > demande`
+   * cree d abord un fichier vide ; sous charge, l assistant pouvait le
+   * lire avant l ecriture du jeton, supprimer la demande, lancer udhcpc
+   * puis ecrire le resultat sous un nom vide. Le wrapper attendait alors
+   * son propre resultat jusqu a expiration. Parade : demande deposee de
+   * facon atomique (fichier temporaire puis renommage, contenu complet
+   * des l apparition), jeton vide ignore par l assistant, et reemission
+   * unique de la demande si elle a ete consommee sans resultat apres
+   * 20 s (demande perdue ou assistant relance entre-temps).
+   */
   const assistantDhcp = [
     '#!/bin/sh',
     "trap '' HUP",
@@ -168,10 +181,12 @@ export function scriptPreparation(poste: PosteSpec, etat: EtatReseauPoste): stri
     '  if [ -f /tmp/neo-dhcp/demande ]; then',
     '    jeton=$(cat /tmp/neo-dhcp/demande 2>/dev/null)',
     '    rm -f /tmp/neo-dhcp/demande',
-    '    sortie=$("$U" -i eth0 -n -q -t 5 -T 3 2>&1)',
-    '    code=$?',
-    '    printf "%s\nNEO_DHCP_CODE:%s\n" "$sortie" "$code" > "/tmp/neo-dhcp/resultat.$jeton.tmp"',
-    '    mv "/tmp/neo-dhcp/resultat.$jeton.tmp" "/tmp/neo-dhcp/resultat.$jeton"',
+    '    if [ -n "$jeton" ]; then',
+    '      sortie=$("$U" -i eth0 -n -q -t 5 -T 3 2>&1)',
+    '      code=$?',
+    '      printf "%s\nNEO_DHCP_CODE:%s\n" "$sortie" "$code" > "/tmp/neo-dhcp/resultat.$jeton.tmp"',
+    '      mv "/tmp/neo-dhcp/resultat.$jeton.tmp" "/tmp/neo-dhcp/resultat.$jeton"',
+    '    fi',
     '  fi',
     '  sleep 1',
     'done',
@@ -181,10 +196,12 @@ export function scriptPreparation(poste: PosteSpec, etat: EtatReseauPoste): stri
     '# udhcpc du poste : passe par l assistant reseau (droits cibles, eth0 seul).',
     'mkdir -p /tmp/neo-dhcp',
     'jeton="$$-$(date +%s)"',
-    'echo "$jeton" > /tmp/neo-dhcp/demande',
+    'deposer() { echo "$jeton" > "/tmp/neo-dhcp/demande.$jeton.tmp"; mv "/tmp/neo-dhcp/demande.$jeton.tmp" /tmp/neo-dhcp/demande; }',
+    'deposer',
     'attente=0',
     'while [ ! -f "/tmp/neo-dhcp/resultat.$jeton" ]; do',
     '  attente=$((attente+1))',
+    '  if [ "$attente" -eq 20 ] && [ ! -f /tmp/neo-dhcp/demande ]; then deposer; fi',
     '  if [ "$attente" -gt 40 ]; then echo "udhcpc: pas de reponse de l assistant reseau" >&2; exit 1; fi',
     '  sleep 1',
     'done',
@@ -195,8 +212,8 @@ export function scriptPreparation(poste: PosteSpec, etat: EtatReseauPoste): stri
   ].join('\n');
   lignes.push(
     'mkdir -p /usr/local/bin /usr/local/lib /tmp/neo-dhcp',
-    `printf '%s\\n' ${shellQuote(assistantDhcp)} > /usr/local/lib/neo-dhcpd.sh`,
-    `printf '%s\\n' ${shellQuote(wrapperUdhcpc)} > /usr/local/bin/udhcpc`,
+    `printf '%s\\n' ${shellQuote(assistantDhcp)} > /usr/local/lib/neo-dhcpd.sh.tmp && mv /usr/local/lib/neo-dhcpd.sh.tmp /usr/local/lib/neo-dhcpd.sh`,
+    `printf '%s\\n' ${shellQuote(wrapperUdhcpc)} > /usr/local/bin/udhcpc.tmp && mv /usr/local/bin/udhcpc.tmp /usr/local/bin/udhcpc`,
     'chmod 755 /usr/local/lib/neo-dhcpd.sh /usr/local/bin/udhcpc',
     'chmod 777 /tmp/neo-dhcp',
     // Un seul assistant, relance seulement s il a disparu.
