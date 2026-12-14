@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { assetById, type AssetSpec } from './asset-registry.ts';
 import { degradeProfile, type QualityProfile } from './capabilities.ts';
 import {
@@ -205,6 +206,85 @@ export function cubeAdouci(chanfrein = 0.02, segments = 2): THREE.BufferGeometry
   return geometrie;
 }
 
+/**
+ * Parametres d une boite non unitaire aux aretes adoucies (refonte v4).
+ *
+ * Les boites posees une a une (plateaux, caissons, ecrans, livres...)
+ * gardaient des aretes parfaitement vives, heterogenes avec le gros
+ * oeuvre compacte chanfreine : c est l aspect « objets anguleux non
+ * textures » signale. Le rayon reste petit (12 mm au plus, 18 % de la
+ * plus petite dimension) : on casse le reflet, on n arrondit pas le
+ * mobilier. La taille est quantifiee a 5 mm pour que le cache de
+ * geometries partage les tailles voisines au lieu d en creer une par
+ * noeud. Exclues : les plaques de moins de 25 mm d epaisseur (affiches,
+ * dalles d ecran, decalques), ou l arrondi mangerait la piece, les
+ * micro-objets de moins de 20 mm, et le rendu logiciel, ou la boite
+ * simple reste la regle (le processeur dessine tout).
+ */
+export interface ParametresBoiteArrondie {
+  taille: [number, number, number];
+  rayon: number;
+  segments: number;
+}
+
+export function parametresBoiteArrondie(
+  size: Vec3,
+  quality: QualityProfile['quality'],
+  renduLogiciel: boolean,
+): ParametresBoiteArrondie | undefined {
+  const dims = [Math.abs(size[0]), Math.abs(size[1]), Math.abs(size[2])];
+  const minDim = Math.min(...dims);
+  const maxDim = Math.max(...dims);
+  if (renduLogiciel || minDim < 0.025 || maxDim < 0.02) return undefined;
+  const quantifier = (valeur: number): number =>
+    Math.max(0.025, Math.round(valeur / 0.005) * 0.005);
+  const taille: [number, number, number] = [
+    quantifier(dims[0] as number),
+    quantifier(dims[1] as number),
+    quantifier(dims[2] as number),
+  ];
+  return {
+    taille,
+    rayon: Math.min(0.012, Math.min(...taille) * 0.18),
+    segments: quality === 'performance' ? 1 : 2,
+  };
+}
+
+/**
+ * Segments des geometries courbes selon le rayon reel (refonte v4).
+ *
+ * Avant : 8 segments des que le profil n etait pas « quality », donc un
+ * pot de plante de 44 cm de diametre etait un octogone en balanced, le
+ * profil par defaut. Le nombre suit maintenant le rayon : les petits
+ * pieds restent economes, les grosses pieces cessent d etre facettees.
+ * Le profil performance garde ses valeurs basses, le rendu logiciel
+ * aussi (il passe par performance).
+ */
+export function segmentsGeometrieCourbe(
+  kind: 'cylinder' | 'sphere' | 'tube',
+  rayon: number,
+  quality: QualityProfile['quality'],
+): { radial: number; hauteur: number } {
+  const r = Math.max(0, rayon);
+  if (kind === 'tube') {
+    // Cables de brassage : le rayon est minuscule, c est le profil qui
+    // decide ; 4 cotes lisaient comme un fil de fer carre.
+    const radial =
+      quality === 'ultra' ? 12 : quality === 'quality' ? 10 : quality === 'balanced' ? 8 : 5;
+    return { radial, hauteur: quality === 'performance' ? 8 : 20 };
+  }
+  const [base, pente, plafond] =
+    quality === 'ultra'
+      ? [24, 40, 48]
+      : quality === 'quality'
+        ? [18, 36, 40]
+        : quality === 'balanced'
+          ? [12, 28, 28]
+          : [8, 12, 14];
+  const radial = Math.min(plafond, Math.max(base, Math.round(base + r * pente)));
+  return { radial, hauteur: Math.max(6, Math.round(radial * 0.66)) };
+}
+
 /** Deux etats de camera decrivent-ils le meme cadrage ? */
 function memeCadrage(a: CameraState, b: CameraState): boolean {
   const proche = (u: readonly number[], v: readonly number[]): boolean =>
@@ -275,6 +355,9 @@ const MOTIF_METRES: Record<TextureProceduraleKind, number> = {
   pelouse: 2.6,
   bitume: 2.6,
   moquette: 1.6,
+  perfore: 0.2, // huit trous par tuile : pas de 25 mm, celui des pegboards
+  ecran: 0.35,
+  feuillage: 0.9,
 };
 
 /** Repetition d un motif sur une surface de dimensions reelles donnees. */
@@ -283,8 +366,19 @@ export function repetitionTexture(
   dimensions: readonly [number, number],
 ): [number, number] {
   const motif = MOTIF_METRES[kind];
-  const repeter = (dimension: number): number =>
-    Math.max(1, Math.min(24, Math.round(Math.abs(dimension) / motif)));
+  /*
+   * Repetition fractionnaire (refonte v4) : l arrondi a l entier
+   * etirait ou ecrasait le motif jusqu a 50 % sur les petites surfaces
+   * (un plateau de 1,5 m en bois recevait 2 tuiles comprimees, un
+   * caisson de 0,42 m une tuile etiree), d ou des objets voisins aux
+   * echelles de texture incompatibles. Le plancher a 0,15 evite le
+   * motif geant sur les micro-surfaces ; la quantification au
+   * vingtieme borne le nombre de clones de texture et de materiaux.
+   */
+  const repeter = (dimension: number): number => {
+    const brut = Math.max(0.15, Math.min(24, Math.abs(dimension) / motif));
+    return Math.round(brut * 20) / 20;
+  };
   return [repeter(dimensions[0]), repeter(dimensions[1])];
 }
 
@@ -433,13 +527,81 @@ export function valeurMotif(
         hauteur: borner(fond * 0.7 + granulat * 0.3),
       };
     }
+    case 'perfore': {
+      // Tole perforee des baies, climatisations et panneaux d outils :
+      // trous en quinconce, huit par tuile. Le decalage d une demi-maille
+      // une ligne sur deux reste periodique (huit lignes par tuile).
+      const lignes = 8;
+      const rangee = Math.floor(vv * lignes);
+      const px = (uu * lignes + (rangee % 2) * 0.5) % 1 - 0.5;
+      const py = (vv * lignes) % 1 - 0.5;
+      const trou = borner(1 - Math.hypot(px, py) / 0.3);
+      const brossage = bruitPeriodique(0.5, vv, 64, 61) - 0.5;
+      return {
+        luminance: borner(0.96 + brossage * 0.04 - trou * trou * 0.62, 0.25, 1),
+        hauteur: borner(0.85 - trou * trou * 0.85),
+      };
+    }
+    case 'ecran': {
+      /*
+       * Contenu d ecran : bandeau haut, colonne laterale, lignes de
+       * texte de largeurs variees et un bloc graphique. La luminance
+       * module aussi l emission (emissiveMap), donc les lignes
+       * brillent et le fond reste sombre, comme un vrai moniteur.
+       * Tout est fonction de frequences entieres ou de seuils sur
+       * (u, v) : la tuile boucle sans couture.
+       */
+      const fond = 0.42 + fbm(uu, vv, 3, 67) * 0.1;
+      let luminance = fond;
+      let hauteur = 0.5;
+      if (vv > 0.88) luminance = 0.78; // bandeau de titre
+      else if (uu < 0.18) luminance = 0.58; // colonne de navigation
+      else {
+        const ligne = Math.floor(vv * 14);
+        const dansLigne = (vv * 14) % 1;
+        // Largeur pseudo-aleatoire mais stable par ligne.
+        const largeur = 0.35 + bruitPeriodique(ligne / 14, 0.5, 14, 71) * 0.55;
+        if (dansLigne > 0.35 && dansLigne < 0.75 && uu > 0.24 && uu < 0.24 + largeur * 0.68) {
+          luminance = 0.95;
+        }
+        // Bloc graphique en bas a droite.
+        if (uu > 0.62 && vv < 0.3) {
+          const barre = Math.floor(uu * 12);
+          const niveau = 0.08 + bruitPeriodique(barre / 12, 0.25, 12, 73) * 0.18;
+          if (vv < niveau) luminance = 0.88;
+        }
+      }
+      hauteur = 0.5 + (luminance - fond) * 0.2;
+      return { luminance: borner(luminance, 0.2, 1), hauteur: borner(hauteur) };
+    }
+    case 'feuillage': {
+      /*
+       * Haies et plantes : masses de feuilles, pas la pelouse rase
+       * reutilisee avant, qui donnait des blocs verts lisses. Deux
+       * echelles de bruit periodique : les touffes et les feuilles.
+       */
+      const touffes = fbm(uu, vv, 5, 79);
+      const feuilles = bruitPeriodique(uu, vv, 36, 83);
+      const eclat = feuilles > 0.78 ? (feuilles - 0.78) * 0.7 : 0;
+      return {
+        luminance: borner(
+          0.72 + (touffes - 0.5) * 0.42 + (feuilles - 0.5) * 0.3 + eclat,
+          0.35,
+          1,
+        ),
+        hauteur: borner(touffes * 0.65 + feuilles * 0.45),
+      };
+    }
     default: {
       // Grain de peinture / plastique : tres faible amplitude, grandes
       // ondulations plutot que du bruit fin qui scintille.
       const ondulation = fbm(uu, vv, 4, 53);
       const fin = bruitPeriodique(uu, vv, 48, 59) - 0.5;
+      // Amplitude renforcee x1,6 (refonte v4) : a l ancienne dose, le
+      // grain etait invisible et les surfaces peintes lisaient comme des
+      // aplats de couleur unie, surtout sur les petits objets.
       return {
-        luminance: borner(0.955 + (ondulation - 0.5) * 0.06 + fin * 0.025, 0.75, 1),
+        luminance: borner(0.94 + (ondulation - 0.5) * 0.096 + fin * 0.04, 0.75, 1),
         hauteur: borner(ondulation),
       };
     }
@@ -458,6 +620,9 @@ const TEINTE_MOTIF: Record<TextureProceduraleKind, readonly [number, number, num
   pelouse: [0.95, 1.03, 0.94],
   bitume: [0.99, 1, 1.02],
   moquette: [1, 1, 1.01],
+  perfore: [0.99, 1, 1.01],
+  ecran: [0.92, 0.98, 1],
+  feuillage: [0.94, 1.03, 0.92],
 };
 
 /** Force du relief derive, selon le motif. */
@@ -472,6 +637,9 @@ const RELIEF_MOTIF: Record<TextureProceduraleKind, number> = {
   pelouse: 1.1,
   bitume: 1.0,
   moquette: 0.8,
+  perfore: 1.8,
+  ecran: 0.25,
+  feuillage: 1.6,
 };
 
 export interface TexturesProcedurales {
@@ -686,6 +854,45 @@ export function convertirEnLambert(
   lambert.name = materiau.name;
   cache?.set(materiau, lambert);
   return lambert;
+}
+
+/**
+ * Harmonise un materiau importe avec le decor procedural (refonte v4).
+ *
+ * Les modeles recuperes arrivaient avec envMapIntensity a 1 (contre
+ * 0,38 pour tout le procedural), des rugosites parfois proches de zero
+ * et des couleurs saturees d origine : poses cote a cote, ils ne
+ * semblaient pas appartenir au meme batiment. On ramene donc
+ * l environnement a 0,38, on plancher la rugosite a 0,35 et on
+ * desature la couleur d environ 12 % vers un neutre chaud de meme
+ * luminance. L emission n est pas touchee (temoins, ecrans importes).
+ * Idempotent : les materiaux importes sont partages entre clones et
+ * reprepares a chaque scene, la desaturation ne doit pas composer.
+ */
+export function harmoniserMateriauImporte(materiau: THREE.Material): void {
+  if (materiau.userData.harmoniseV4 === true) return;
+  materiau.userData.harmoniseV4 = true;
+  const standard = materiau as THREE.MeshStandardMaterial;
+  if (standard.isMeshStandardMaterial) {
+    standard.envMapIntensity = 0.38;
+    standard.roughness = Math.max(0.35, standard.roughness);
+  }
+  const colore = materiau as THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+  if (colore.color instanceof THREE.Color) {
+    const { r, g, b } = colore.color;
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    // Neutre legerement chaud : le batiment est eclaire en blanc chaud.
+    const neutre: [number, number, number] = [
+      Math.min(1, luminance * 1.04),
+      luminance * 0.99,
+      luminance * 0.92,
+    ];
+    colore.color.setRGB(
+      r + (neutre[0] - r) * 0.12,
+      g + (neutre[1] - g) * 0.12,
+      b + (neutre[2] - b) * 0.12,
+    );
+  }
 }
 
 /** Un sous-maillage d un modele statique, pret a instancier. */
@@ -910,11 +1117,26 @@ export class ThreeRenderer implements Renderer3D {
       tache: string | undefined;
       os: Map<string, THREE.Object3D>;
       phase: number;
+      /**
+       * Decalage vertical a reappliquer a chaque deplacement, uniquement
+       * pour les modeles `pilotable` (sieges occupes) : leur position
+       * runtime est le centre de la primitive (y = 0,575 pour un siege de
+       * 1,15 m), et l offset de -0,575 ramene le modele au sol. Sans lui,
+       * `deplacerModele` levait le siege de 0,575 m des la premiere image
+       * et la personne assise se retrouvait encastree dedans (refonte v4,
+       * lot C). Les personnages animes non pilotables gardent 0 : leur
+       * position runtime est deja au sol et l offset de pose a deja ete
+       * applique, le reappliquer les enfoncerait.
+       */
+      offsetY: number;
     }
   >();
   private readonly horloge = new THREE.Clock();
-  private cubeAdouciCache: THREE.BufferGeometry | undefined;
+  /** Cubes unitaires adoucis par nombre de segments (1 performance, 2 sinon). */
+  private readonly cubesAdoucis = new Map<number, THREE.BufferGeometry>();
   private cubeSimpleCache: THREE.BufferGeometry | undefined;
+  /** Boites arrondies non unitaires, partagees par taille quantifiee. */
+  private readonly boitesArrondies = new Map<string, RoundedBoxGeometry>();
   private readonly textures = new Map<string, THREE.Texture>();
   /** Cartes de base par motif et taille ; les repetitions en sont des clones. */
   private readonly texturesBase = new Map<string, TexturesProcedurales>();
@@ -1099,6 +1321,11 @@ export class ThreeRenderer implements Renderer3D {
         return texture;
       };
       material.map = cloneRepetee(base.map, 'couleur');
+      if (spec.texture === 'ecran' && spec.emissive) {
+        // Le contenu d ecran module l emission, pas seulement le
+        // diffus : sans emissiveMap, la dalle restait un aplat lumineux.
+        material.emissiveMap = material.map;
+      }
       if (material instanceof THREE.MeshStandardMaterial) {
         // Relief et rugosite derives du motif : le detail sans geometrie.
         // Hors performance seulement, pour ne pas ajouter d echantillons
@@ -1107,9 +1334,10 @@ export class ThreeRenderer implements Renderer3D {
         // Relief dose par motif : le grain fin ne doit pas vibrer, les
         // dalles gardent leur joint lisible.
         const reliefParMotif: Record<string, number> = {
-          grain: 0.25, dalles: 0.5, plafond: 0.35, parquet: 0.45,
+          grain: 0.4, dalles: 0.5, plafond: 0.35, parquet: 0.45,
           bois: 0.4, tissu: 0.35, moquette: 0.3, metal: 0.2,
-          pelouse: 0.5, bitume: 0.45,
+          pelouse: 0.5, bitume: 0.45, perfore: 0.55, ecran: 0.08,
+          feuillage: 0.65,
         };
         const relief = reliefParMotif[spec.texture] ?? 0.4;
         material.normalScale.set(relief, relief);
@@ -1125,8 +1353,28 @@ export class ThreeRenderer implements Renderer3D {
     return material;
   }
 
+  /**
+   * Rayon reel d un cylindre ou d une sphere : les noeuds compactes
+   * portent une geometrie unitaire (rayon 1) et leur echelle reelle
+   * dans les matrices, les parties instanciees du kit portent le vrai
+   * rayon. Sans cette distinction, un pot compacte recevait les
+   * segments d une sphere d un metre.
+   */
+  private rayonEffectif(node: Scene3DNode): number {
+    const rayon = node.radius ?? 0.1;
+    if (!node.instances || rayon !== 1 || node.size?.[0] !== 1) return rayon;
+    const total = node.instances.length / 16;
+    const pas = Math.max(1, Math.floor(total / 65));
+    const echelles: number[] = [];
+    for (let i = 0; i < total; i += pas) {
+      echelles.push(Math.hypot(node.instances[i * 16] ?? 0, node.instances[i * 16 + 2] ?? 0));
+    }
+    echelles.sort((a, b) => a - b);
+    return echelles[Math.floor(echelles.length / 2)] ?? rayon;
+  }
+
   private geometryFor(node: Scene3DNode): THREE.BufferGeometry {
-    const detailed = this.profile.quality === 'quality' || this.profile.quality === 'ultra';
+    const quality = this.profile.quality;
     switch (node.kind) {
       case 'plane': {
         const [w = 1, , d = 1] = node.size ?? [1, 1, 1];
@@ -1134,24 +1382,29 @@ export class ThreeRenderer implements Renderer3D {
         geometry.rotateX(-Math.PI / 2);
         return geometry;
       }
-      case 'cylinder':
+      case 'cylinder': {
+        const segments = segmentsGeometrieCourbe('cylinder', this.rayonEffectif(node), quality);
         return new THREE.CylinderGeometry(
           node.radius ?? 0.1,
           node.radius ?? 0.1,
           node.height ?? 1,
-          detailed ? 16 : 8,
+          segments.radial,
         );
-      case 'sphere':
-        return new THREE.SphereGeometry(node.radius ?? 0.1, detailed ? 16 : 8, detailed ? 12 : 6);
+      }
+      case 'sphere': {
+        const segments = segmentsGeometrieCourbe('sphere', this.rayonEffectif(node), quality);
+        return new THREE.SphereGeometry(node.radius ?? 0.1, segments.radial, segments.hauteur);
+      }
       case 'tube': {
-        const points = (node.path ?? []).map((p) => new THREE.Vector3(p[0], p[1], p[2]));
+        const points = (node.path ?? []).map((point) => new THREE.Vector3(point[0], point[1], point[2]));
         if (points.length < 2) return new THREE.BufferGeometry();
         const curve = new THREE.CatmullRomCurve3(points);
+        const segments = segmentsGeometrieCourbe('tube', node.radius ?? 0.006, quality);
         return new THREE.TubeGeometry(
           curve,
-          detailed ? 12 : 6,
+          segments.hauteur,
           node.radius ?? 0.006,
-          detailed ? 6 : 4,
+          segments.radial,
           false,
         );
       }
@@ -1162,24 +1415,58 @@ export class ThreeRenderer implements Renderer3D {
          * elles portent tout le gros oeuvre et le mobilier, et leur echelle
          * reelle vit dans la matrice d instance. Une seule geometrie adoucie
          * suffit donc a chanfreiner l ensemble du batiment.
+         *
+         * Refonte v4 : chanfrein reduit de 0,025 a 0,01. L echelle non
+         * uniforme deformait le chanfrein proportionnellement a chaque
+         * dimension : un mur de 9 m recevait un arrondi de 22 cm dans sa
+         * longueur contre 5 mm dans son epaisseur, d ou des surfaces
+         * « gonflees » aux extremites. Decouper les instances par taille
+         * reelle a ete mesure sur le campus (221 buckets contre 90
+         * noeuds unitaires, soit ~130 appels de rendu en plus) : trop
+         * cher pour le gain, le rayon reduit est le compromis retenu.
+         * En performance sur vrai GPU, le cube adouci a 1 segment
+         * remplace la boite simple ; celle-ci ne subsiste qu en rendu
+         * logiciel, ou le chanfrein coutait pres d un million de
+         * triangles par image (mesure 2026-12-13, SwiftShader).
          */
         if (w === 1 && h === 1 && d === 1 && node.instances) {
-          /*
-           * En profil performance, la boite simple remplace le cube
-           * chanfreine : 12 triangles contre 140, multiplies par les quelque
-           * 6 700 instances du campus, le chanfrein coutait pres d un million
-           * de triangles par image et ecrasait les machines sans pilote
-           * graphique (0,5 image/s mesuree en rendu logiciel, e2e en timeout).
-           * A la resolution de ce profil, le chanfrein est invisible.
-           */
-          if (this.profile.quality === 'performance') {
+          if (this.profile.renduLogiciel) {
             this.cubeSimpleCache ??= new THREE.BoxGeometry(1, 1, 1);
             return this.cubeSimpleCache;
           }
-          this.cubeAdouciCache ??= cubeAdouci(0.025);
-          return this.cubeAdouciCache;
+          const segments = quality === 'performance' ? 1 : 2;
+          let cube = this.cubesAdoucis.get(segments);
+          if (!cube) {
+            cube = cubeAdouci(0.01, segments);
+            this.cubesAdoucis.set(segments, cube);
+          }
+          return cube;
         }
-        return new THREE.BoxGeometry(w, h, d);
+        /*
+         * Boites non unitaires : aretes adoucies a taille reelle, donc
+         * sans deformation, partagees par taille quantifiee. Les
+         * plaques fines et micro-objets gardent la boite simple
+         * (voir parametresBoiteArrondie).
+         */
+        const parametres = parametresBoiteArrondie(
+          [w, h, d],
+          quality,
+          this.profile.renduLogiciel,
+        );
+        if (!parametres) return new THREE.BoxGeometry(w, h, d);
+        const cle = `${parametres.taille.join('x')}:${parametres.segments}`;
+        let boite = this.boitesArrondies.get(cle);
+        if (!boite) {
+          boite = new RoundedBoxGeometry(
+            parametres.taille[0],
+            parametres.taille[1],
+            parametres.taille[2],
+            parametres.segments,
+            parametres.rayon,
+          );
+          this.boitesArrondies.set(cle, boite);
+        }
+        return boite;
       }
     }
   }
@@ -1424,6 +1711,12 @@ export class ThreeRenderer implements Renderer3D {
     this.mixeurs.length = 0;
     const geometries = new Set<THREE.BufferGeometry>();
     const materiauxClones = new Set<THREE.Material>();
+    // Geometries partagees en cache : elles survivent a la scene.
+    const partagees = new Set<THREE.BufferGeometry>([
+      ...this.cubesAdoucis.values(),
+      ...this.boitesArrondies.values(),
+      ...(this.cubeSimpleCache ? [this.cubeSimpleCache] : []),
+    ]);
     this.scene.traverse((objet) => {
       const lumiere = objet as THREE.DirectionalLight;
       if (lumiere.isDirectionalLight && lumiere.shadow) {
@@ -1444,7 +1737,7 @@ export class ThreeRenderer implements Renderer3D {
         return;
       }
       const mesh = objet as THREE.Mesh;
-      if (mesh.geometry && mesh.geometry !== this.cubeAdouciCache && mesh.geometry !== this.cubeSimpleCache) geometries.add(mesh.geometry);
+      if (mesh.geometry && !partagees.has(mesh.geometry)) geometries.add(mesh.geometry);
       if (mesh.userData.ownMaterial && mesh.material instanceof THREE.Material) {
         materiauxClones.add(mesh.material);
       }
@@ -1521,6 +1814,9 @@ export class ThreeRenderer implements Renderer3D {
    */
   private preparerMateriauImporte(materiau: THREE.Material): THREE.Material {
     reglerTexturesMateriau(materiau, this.profile.anisotropie, this.texturesReglees);
+    // Harmonisation avant conversion : la couleur desaturee voyage
+    // ainsi dans le Lambert du profil performance.
+    harmoniserMateriauImporte(materiau);
     const prepare =
       this.profile.quality === 'performance'
         ? convertirEnLambert(materiau, this.materiauxLambert)
@@ -1887,6 +2183,9 @@ export class ThreeRenderer implements Renderer3D {
         tache: undefined,
         os: new Map(),
         phase: [...node.id].reduce((acc, c) => acc + c.charCodeAt(0), 0) % 17,
+        // Seuls les pilotables (sieges) reappliquent l offset au
+        // deplacement ; voir le commentaire du champ dans `pilotes`.
+        offsetY: ref.pilotable === true ? (ref.offsetY ?? 0) : 0,
       });
     }
   }
@@ -2354,7 +2653,14 @@ export class ThreeRenderer implements Renderer3D {
     if (Math.hypot(position[0] - avant.x, position[2] - avant.z) > 0.01) {
       this.ombreARefaire = true;
     }
-    pilote.conteneur.position.set(position[0], position[1], position[2]);
+    // L offset vertical du pilotable (siege) suit le deplacement : la
+    // position recue est le centre de la primitive, le conteneur doit
+    // rester pose au sol (y = 0,575 - 0,575 = 0 pour un siege occupe).
+    pilote.conteneur.position.set(
+      position[0],
+      position[1] + pilote.offsetY,
+      position[2],
+    );
     pilote.conteneur.rotation.y = orientation;
     pilote.conteneur.updateMatrix();
     if (tache !== undefined) pilote.tache = tache;
@@ -2468,8 +2774,10 @@ export class ThreeRenderer implements Renderer3D {
     this.blobGeometrie = undefined;
     this.blobMateriau = undefined;
     this.blobTexture = undefined;
-    this.cubeAdouciCache?.dispose();
-    this.cubeAdouciCache = undefined;
+    for (const cube of this.cubesAdoucis.values()) cube.dispose();
+    this.cubesAdoucis.clear();
+    for (const boite of this.boitesArrondies.values()) boite.dispose();
+    this.boitesArrondies.clear();
     this.cubeSimpleCache?.dispose();
     this.cubeSimpleCache = undefined;
     for (const texture of this.textures.values()) texture.dispose();

@@ -249,6 +249,9 @@ describe('textures procedurales refaites', () => {
     'metal',
     'pelouse',
     'bitume',
+    'perfore',
+    'ecran',
+    'feuillage',
   ];
 
   it('chaque motif est tuilable sans couture', () => {
@@ -342,7 +345,7 @@ describe('textures procedurales refaites', () => {
     expect(MATERIALS.tissuSiege.texture).toBe('tissu');
     expect(MATERIALS.tissuCanape.texture).toBe('tissu');
     expect(MATERIALS.metalBrosse.texture).toBe('metal');
-    expect(MATERIALS.baieMetal.texture).toBe('metal');
+    expect(MATERIALS.baieMetal.texture).toBe('perfore');
     expect(MATERIALS.boisClair.texture).toBe('bois');
     expect(MATERIALS.murClair.texture).toBe('grain');
     expect(MATERIALS.murAccentBleu.texture).toBe('grain');

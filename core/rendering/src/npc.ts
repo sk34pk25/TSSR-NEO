@@ -69,6 +69,22 @@ export function libelleTache(tache: NpcTache): string {
   }
 }
 
+/**
+ * Voix audible du personnage (synthese vocale du navigateur).
+ *
+ * Le genre choisit une voix francaise feminine ou masculine quand le
+ * navigateur en propose ; hauteur et debit differencient ensuite chaque
+ * personne, y compris quand une seule voix francaise existe. Valeurs
+ * proches de 1 : l intelligibilite prime sur l effet.
+ */
+export interface NpcVoix {
+  genre: 'femme' | 'homme';
+  /** Hauteur de voix (pitch), 1 = voix naturelle du navigateur. */
+  hauteur: number;
+  /** Debit de parole (rate), 1 = debit naturel du navigateur. */
+  debit: number;
+}
+
 export interface NpcDialogue {
   /** Ce que dit le personnage quand on l aborde. */
   ouverture: string;
@@ -110,6 +126,8 @@ export interface NpcSpec {
    * personne quand elle se retourne, se leve ou se rassoit.
    */
   siege?: { id: string; position: Vec3; orientation: number };
+  /** Voix audible : genre, hauteur et debit propres a la personne. */
+  voix: NpcVoix;
   /** Modele du registre d assets. */
   asset: string;
   /**
@@ -178,6 +196,14 @@ export function npcs(): readonly NpcSpec[] {
 }
 
 function construire(): readonly NpcSpec[] {
+  /*
+   * Poste assis de Thomas, avance de 4,5 cm par rapport a l axe du siege
+   * (z -7,02 -> -6,975, chaise inchangee) : sa posture assise restait
+   * encastree dans le dossier. La meme constante sert a la position de
+   * depart et aux deux etapes « son poste », pour qu il se rassoie
+   * exactement au meme endroit apres sa pause.
+   */
+  const posteThomas = auPoste('offices', 1.47, -0.075);
   return [
   {
     id: 'npc-lea',
@@ -189,6 +215,7 @@ function construire(): readonly NpcSpec[] {
     activite: 'debout',
     tache: 'accueillir',
     questionApproche: 'Bonjour ! Vous venez pour le ticket de la comptabilité ?',
+    voix: { genre: 'femme', hauteur: 1.15, debit: 1.02 },
     asset: 'personne-a',
     dialogue: {
       ouverture:
@@ -224,6 +251,7 @@ function construire(): readonly NpcSpec[] {
     tache: 'taper',
     questionApproche:
       'Vous pouvez regarder ? Mon lecteur réseau a disparu depuis ce matin.',
+    voix: { genre: 'femme', hauteur: 1.05, debit: 0.98 },
     asset: 'personne-b',
     dialogue: {
       ouverture:
@@ -252,7 +280,7 @@ function construire(): readonly NpcSpec[] {
     nom: 'Thomas Baillet',
     role: 'utilisateur',
     zoneId: 'offices',
-    position: auPoste('offices', 1.47, -0.12),
+    position: posteThomas,
     orientation: 0,
     siege: {
       id: 'offices-poste-siege-thomas',
@@ -263,11 +291,12 @@ function construire(): readonly NpcSpec[] {
     tache: 'taper',
     questionApproche: 'Salut ! Chez moi tout marche, c’est Camille qui a le souci, non ?',
     vitesseMarche: 1.02,
+    voix: { genre: 'homme', hauteur: 0.95, debit: 1 },
     asset: 'personne-c',
     itineraire: [
-      { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 40, activite: 'assis', tache: 'taper', orientation: 0 },
+      { nom: 'son poste', point: posteThomas, pause: 40, activite: 'assis', tache: 'taper', orientation: 0 },
       { nom: 'espace detente', point: dans('personal-space', -1.8, 0.2), pause: 16, activite: 'debout', tache: 'pause' },
-      { nom: 'son poste', point: auPoste('offices', 1.47, -0.12), pause: 30, activite: 'assis', tache: 'taper', orientation: 0 },
+      { nom: 'son poste', point: posteThomas, pause: 30, activite: 'assis', tache: 'taper', orientation: 0 },
     ],
     dialogue: {
       ouverture:
@@ -292,6 +321,7 @@ function construire(): readonly NpcSpec[] {
     tache: 'brancher',
     questionApproche: 'Salut, tu cherches un port en particulier ? Je revérifie le brassage.',
     vitesseMarche: 1.28,
+    voix: { genre: 'homme', hauteur: 1.02, debit: 1.08 },
     asset: 'personne-d',
     /*
      * Une tournee de technicien reseau, pas une promenade : la salle reseau,
@@ -333,6 +363,7 @@ function construire(): readonly NpcSpec[] {
     activite: 'debout',
     tache: 'superviser',
     questionApproche: 'Vous avez du nouveau sur le poste de Camille ?',
+    voix: { genre: 'femme', hauteur: 0.92, debit: 0.94 },
     asset: 'personne-e',
     dialogue: {
       ouverture:
@@ -363,6 +394,7 @@ function construire(): readonly NpcSpec[] {
     activite: 'debout',
     tache: 'former',
     questionApproche: 'Vous venez pratiquer ? On commence par quelle couche ?',
+    voix: { genre: 'homme', hauteur: 0.85, debit: 0.92 },
     asset: 'personne-f',
     dialogue: {
       ouverture:

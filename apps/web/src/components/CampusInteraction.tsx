@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { npcById, roleLibelle, type InteractiveSpec } from '@tssr/rendering';
 import { PosteLinux } from './PosteLinux.tsx';
+import { DialogueLibre } from './DialogueLibre.tsx';
 import { useSession, useSimValue } from '../state/hooks.ts';
 
 
@@ -13,7 +14,14 @@ import { useSession, useSimValue } from '../state/hooks.ts';
  * cette etape : demander a un utilisateur ce qu il constate fait partie du
  * metier.
  */
-function Dialogue({ npcId }: { npcId: string }): JSX.Element {
+function Dialogue({
+  npcId,
+  onReponseLibre,
+}: {
+  npcId: string;
+  /** Voix du campus (lot C) : reponse libre prononcee par le moteur partage. */
+  onReponseLibre?: (npcId: string, texte: string) => void;
+}): JSX.Element {
   const npc = npcById(npcId);
   const [posees, setPosees] = useState<readonly number[]>([]);
 
@@ -54,6 +62,19 @@ function Dialogue({ npcId }: { npcId: string }): JSX.Element {
           <span className="neo-dim">Vous avez fait le tour de ce qu il ou elle peut vous dire.</span>
         ) : null}
       </div>
+
+      {/* Lot D : discussion libre (modèle local partagé, âme et mémoire
+          propres à ce personnage). Point d'intégration minimal : le
+          dialogue classique ci-dessus reste inchangé et sert de repli
+          en tout dernier recours. */}
+      <DialogueLibre
+        personnageId={npc.id}
+        nom={npc.nom}
+        dialogue={npc.dialogue}
+        {...(onReponseLibre
+          ? { onReponse: (texte: string) => onReponseLibre(npc.id, texte) }
+          : {})}
+      />
     </div>
   );
 }
@@ -61,6 +82,13 @@ function Dialogue({ npcId }: { npcId: string }): JSX.Element {
 interface CampusInteractionProps {
   interaction: InteractiveSpec;
   onFermer: () => void;
+  /**
+   * Reponse du dialogue libre a prononcer. Fourni par Campus3D, qui
+   * possede le moteur voix du lot C : reglages son globaux, bouton
+   * couper les voix et une seule parole a la fois gouvernent alors
+   * aussi les reponses libres, sans double voix.
+   */
+  onReponseLibre?: (npcId: string, texte: string) => void;
 }
 
 /**
@@ -75,7 +103,7 @@ interface CampusInteractionProps {
  * personne, relie au reseau simule par le pont campus ; une baie montre
  * l etat reel des equipements.
  */
-export function CampusInteraction({ interaction, onFermer }: CampusInteractionProps): JSX.Element {
+export function CampusInteraction({ interaction, onFermer, onReponseLibre }: CampusInteractionProps): JSX.Element {
   const session = useSession();
   const [version, setVersion] = useState(0);
   const world = session.world;
@@ -125,7 +153,7 @@ export function CampusInteraction({ interaction, onFermer }: CampusInteractionPr
 
       <div className="interaction__corps">
         {interaction.kind === 'npc' ? (
-          <Dialogue npcId={interaction.targetId} />
+          <Dialogue npcId={interaction.targetId} {...(onReponseLibre ? { onReponseLibre } : {})} />
         ) : interaction.kind === 'workstation' ? (
           <PosteLinux posteIdInitial={interaction.targetId} onFermer={onFermer} />
         ) : (

@@ -3,6 +3,8 @@ import type { AmbienceName } from '@tssr/audio';
 import { CampusInteraction } from './CampusInteraction.tsx';
 import { PanneauCommandes } from './PanneauCommandes.tsx';
 import { nomDeTouche, type Bindings, type Disposition } from '../state/controls.ts';
+import { useSession } from '../state/hooks.ts';
+import { VoixPersonnages } from '../state/voix-personnages.ts';
 import {
   lireManette,
   manetteConnectee,
@@ -16,6 +18,7 @@ import {
   buildCampusScene,
   inputFromKeys,
   interactionLaPlusProche,
+  npcById,
   NpcRuntime,
   avancerPortes,
   etatsPortesInitiaux,
@@ -219,6 +222,8 @@ export function Campus3D({
   highlightZoneIds,
   onEnterZone,
 }: Campus3DProps): JSX.Element {
+  const session = useSession();
+  const preferences = session.progress.preferences;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer3D | undefined>(undefined);
   const controllerRef = useRef<CampusCameraController>(
@@ -324,17 +329,92 @@ export function Campus3D({
   const [zoneOccupee, setZoneOccupee] = useState<string | undefined>(undefined);
   const ouvertRef = useRef(false);
   const ouvertCibleRef = useRef<InteractiveSpec | undefined>(undefined);
+  /*
+   * Voix audible des personnages (synthese vocale du navigateur).
+   * Une seule instance pour le campus monte ; elle ne parle qu apres
+   * le premier geste, respecte les reglages son et le bouton couper.
+   * La musique reste effacee tant qu un dialogue est ouvert, meme
+   * entre deux repliques : seul la fermeture la relache.
+   */
+  const [voix] = useState(
+    () =>
+      new VoixPersonnages({
+        onParole: (parole) => {
+          if (!parole && ouvertRef.current) return;
+          onParoleRef.current(parole);
+        },
+      }),
+  );
+  const [voixCoupees, setVoixCoupees] = useState(false);
+  /** Interpellation affichee mais pas encore prononcee (geste absent, voix coupees...). */
+  const interpellationEnAttenteRef = useRef<
+    { cle: string; id: string; question: string; distance: number } | undefined
+  >(undefined);
+  /** Distance joueur-personnage, pour le volume de la voix. */
+  const distanceNpc = useCallback((npcId: string): number => {
+    const presence = vieRef.current?.presences().find((entree) => entree.id === npcId);
+    if (!presence) return 1.8;
+    const joueur = controllerRef.current.snapshot().position;
+    return Math.hypot(
+      presence.position[0] - joueur[0],
+      presence.position[2] - joueur[2],
+    );
+  }, []);
+  /** Prononce l interpellation en attente si tout l autorise maintenant. */
+  const parlerInterpellationEnAttente = useCallback((): void => {
+    const attente = interpellationEnAttenteRef.current;
+    // Un dialogue ouvert prime : pas d interpellation par-dessus.
+    if (!attente || ouvertRef.current) return;
+    const npc = npcById(attente.id);
+    if (!npc) {
+      interpellationEnAttenteRef.current = undefined;
+      return;
+    }
+    const partie = voix.parler({
+      npcId: npc.id,
+      voix: npc.voix,
+      texte: attente.question,
+      distance: attente.distance,
+      spontanee: true,
+    });
+    if (partie) interpellationEnAttenteRef.current = undefined;
+  }, [voix]);
+  /*
+   * Reponse du dialogue libre (lot D) prononcee par le moteur voix du
+   * lot C : meme instance que l ouverture, les questions classiques et
+   * les interpellations, donc reglages son globaux, bouton couper les
+   * voix, volume selon la distance et une seule parole a la fois. La
+   * voix de reference est celle de la fiche personnage (npc.voix),
+   * pas une seconde synthese propre au dialogue libre.
+   */
+  const parlerReponseLibre = useCallback(
+    (npcId: string, texte: string): void => {
+      const npc = npcById(npcId);
+      if (!npc) return;
+      voix.debloquer();
+      voix.parler({
+        npcId: npc.id,
+        voix: npc.voix,
+        texte,
+        distance: distanceNpc(npc.id),
+      });
+    },
+    [voix, distanceNpc],
+  );
   const fermerOuvert = useCallback(() => {
+    // Fermeture du dialogue ou de l outil : la voix se tait tout de suite.
+    voix.taire();
     if (ouvertCibleRef.current?.kind === 'npc') {
       vieRef.current?.engager(ouvertCibleRef.current.targetId, false);
     }
     ouvertCibleRef.current = undefined;
     ouvertRef.current = false;
     setOuvert(undefined);
-  }, []);
+  }, [voix]);
   /** Ouvre l objet a portee : meme geste au clavier (E) et a la manette. */
   const ouvrirAPortee = useCallback((): boolean => {
     if (!aPorteeRef.current || ouvertRef.current) return false;
+    voix.debloquer();
     ouvertRef.current = true;
     ouvertCibleRef.current = aPorteeRef.current;
     if (aPorteeRef.current.kind === 'npc') {
@@ -347,7 +427,73 @@ export function Campus3D({
     touchesVuesRef.current.clear();
     aRelacherRef.current.clear();
     return true;
-  }, []);
+  }, [voix]);
+  /*
+   * Reglages existants : son actif, volumes general et voix, mouvement
+   * reduit. Couper le son dans les reglages fait taire aussitot.
+   */
+  useEffect(() => {
+    voix.configurer({
+      audioActive: preferences.audioActive,
+      volumeBase: preferences.audio.master * preferences.audio.voice,
+      reduireMouvement: reduceMotion,
+    });
+  }, [
+    voix,
+    preferences.audioActive,
+    preferences.audio.master,
+    preferences.audio.voice,
+    reduceMotion,
+  ]);
+
+  /*
+   * Aucun demarrage sans interaction : la voix se debloque au premier
+   * clic ou a la premiere touche, et une interpellation deja affichee
+   * se prononce alors, si le joueur est toujours la.
+   */
+  useEffect(() => {
+    const geste = (): void => {
+      voix.debloquer();
+      parlerInterpellationEnAttente();
+    };
+    window.addEventListener('pointerdown', geste);
+    window.addEventListener('keydown', geste);
+    return () => {
+      window.removeEventListener('pointerdown', geste);
+      window.removeEventListener('keydown', geste);
+    };
+  }, [voix, parlerInterpellationEnAttente]);
+
+  /*
+   * Dialogue parle : la replique d ouverture se prononce a l ouverture.
+   * Le nettoyage annule la voix a la fermeture et au changement de
+   * dialogue ou de personnage ; les reponses aux questions sont
+   * prononcees au clic sur la question (voir la scene ci-dessous).
+   */
+  useEffect(() => {
+    if (!ouvert || ouvert.kind !== 'npc') return undefined;
+    const npc = npcById(ouvert.targetId);
+    if (!npc) return undefined;
+    // Le dialogue remplace l interpellation, prononcee ou en attente.
+    interpellationEnAttenteRef.current = undefined;
+    voix.parler({
+      npcId: npc.id,
+      voix: npc.voix,
+      texte: npc.dialogue.ouverture,
+      distance: distanceNpc(npc.id),
+    });
+    return () => voix.taire();
+  }, [ouvert, voix, distanceNpc]);
+
+  // Quitter le campus fait taire et relache la musique.
+  useEffect(
+    () => () => {
+      voix.taire();
+      onParoleRef.current(false);
+    },
+    [voix],
+  );
+
   const [stats, setStats] = useState<RenderStats>({
     fps: 0,
     frameMs: 0,
@@ -477,6 +623,15 @@ export function Campus3D({
       }
       if (lecture !== undefined) {
         const avant = boutonsManetteRef.current;
+        if (
+          (lecture.interagir && !avant.interagir) ||
+          (lecture.retour && !avant.retour) ||
+          (lecture.carte && !avant.carte) ||
+          (lecture.aide && !avant.aide)
+        ) {
+          voix.debloquer();
+          parlerInterpellationEnAttente();
+        }
         const front = (cle: keyof typeof avant): boolean =>
           lecture[cle] && !avant[cle];
         if (front('retour')) {
@@ -560,6 +715,7 @@ export function Campus3D({
             modeRef.current === 'first-person' ? camera.position : undefined,
           );
           let bulle: { id: string; nom: string; question: string } | undefined;
+          let bulleDistance = 0;
           for (const presence of vie.presences()) {
             positionsCourantes.set(presence.id, presence.position);
             renderer.deplacerModele?.(
@@ -587,12 +743,33 @@ export function Campus3D({
                 nom: presence.nom,
                 question: presence.questionApproche,
               };
+              bulleDistance = Math.hypot(
+                presence.position[0] - camera.position[0],
+                presence.position[2] - camera.position[2],
+              );
             }
           }
           const cleBulle = bulle === undefined ? undefined : `${bulle.id}:${bulle.question}`;
           if (cleBulle !== bulleApprocheRef.current) {
             bulleApprocheRef.current = cleBulle;
             setBulleApproche(bulle);
+            if (bulle === undefined) {
+              // Le joueur s est eloigne : l interpellation se tait.
+              interpellationEnAttenteRef.current = undefined;
+              if (voix.enCours?.spontanee === true) voix.taire();
+            } else {
+              interpellationEnAttenteRef.current = {
+                cle: cleBulle as string,
+                id: bulle.id,
+                question: bulle.question,
+                distance: bulleDistance,
+              };
+              parlerInterpellationEnAttente();
+            }
+          } else if (interpellationEnAttenteRef.current !== undefined) {
+            // Pas encore prononcee (premier geste absent...) : la
+            // distance suit le joueur pour le volume a venir.
+            interpellationEnAttenteRef.current.distance = bulleDistance;
           }
         }
 
@@ -709,7 +886,15 @@ export function Campus3D({
     return () => {
       if (rafRef.current !== undefined) cancelAnimationFrame(rafRef.current);
     };
-  }, [status, scene, reduceMotion, fermerOuvert, ouvrirAPortee]);
+  }, [
+    status,
+    scene,
+    reduceMotion,
+    fermerOuvert,
+    ouvrirAPortee,
+    voix,
+    parlerInterpellationEnAttente,
+  ]);
 
   useEffect(() => {
     const onDown = (event: KeyboardEvent): void => {
@@ -834,7 +1019,30 @@ export function Campus3D({
 
   return (
     <div className="campus3d">
-      <div className="campus3d__stage">
+      <div
+        className="campus3d__stage"
+        onClickCapture={(event) => {
+          /*
+           * Reponse parlee : le dialogue garde ses questions posees,
+           * on capte ici le clic sur une question et on prononce la
+           * reponse correspondante, lue dans la meme fiche personnage.
+           */
+          if (!ouvert || ouvert.kind !== 'npc') return;
+          const bouton = (event.target as HTMLElement).closest('button');
+          const npc = npcById(ouvert.targetId);
+          const echange = npc?.dialogue.questions.find(
+            (entree) => entree.question === bouton?.textContent?.trim(),
+          );
+          if (!npc || !echange) return;
+          voix.debloquer();
+          voix.parler({
+            npcId: npc.id,
+            voix: npc.voix,
+            texte: echange.reponse,
+            distance: distanceNpc(npc.id),
+          });
+        }}
+      >
         <canvas
           ref={canvasRef}
           className="campus3d__canvas"
@@ -900,6 +1108,7 @@ export function Campus3D({
              * le poste de Camille s ouvre sur le compte de Camille.
              */
             if (kind === 'workstation' || kind === 'rack' || kind === 'npc') {
+              voix.debloquer();
               ouvertRef.current = true;
               ouvertCibleRef.current = hit.interactive;
               if (kind === 'npc') vieRef.current?.engager(targetId, true);
@@ -984,6 +1193,7 @@ export function Campus3D({
             {ouvert ? (
               <CampusInteraction
                 interaction={ouvert}
+                onReponseLibre={parlerReponseLibre}
                 onFermer={() => {
                   fermerOuvert();
                   onSonRef.current('panneau-ferme');
@@ -1015,6 +1225,26 @@ export function Campus3D({
               <span className="campus3d__lieu">
                 {zoneOccupee ?? 'Couloir de distribution'}
               </span>
+              <button
+                type="button"
+                className="neo-btn neo-btn--sm"
+                aria-pressed={voixCoupees}
+                disabled={!voix.disponible}
+                title={
+                  voix.disponible
+                    ? 'Couper uniquement les voix des personnages'
+                    : 'Voix des personnages non disponible sur ce navigateur'
+                }
+                onClick={() => {
+                  voix.debloquer();
+                  const coupe = !voixCoupees;
+                  setVoixCoupees(coupe);
+                  voix.couper(coupe);
+                  if (!coupe) parlerInterpellationEnAttente();
+                }}
+              >
+                {voixCoupees ? 'Réactiver les voix' : 'Couper les voix'}
+              </button>
               {developerMode ? (
                 <span className="neo-dim campus3d__stats">
                   {stats.fps} img/s · {stats.drawCalls} appels ·{' '}

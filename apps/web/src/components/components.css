@@ -1047,6 +1047,62 @@
   margin-top: var(--neo-space-2);
 }
 
+.dialogue-libre {
+  display: flex;
+  flex-direction: column;
+  gap: var(--neo-space-2);
+  margin-top: var(--neo-space-2);
+  padding-top: var(--neo-space-3);
+  border-top: 1px solid var(--neo-border);
+}
+.dialogue-libre__etat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--neo-fs-xs);
+  color: var(--neo-text-dim);
+}
+.dialogue-libre__pastille {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--neo-text-dim);
+}
+.dialogue-libre__pastille--chargement,
+.dialogue-libre__pastille--generation {
+  background: #e0a800;
+}
+.dialogue-libre__pastille--pret {
+  background: #2e9e5b;
+}
+.dialogue-libre__pastille--repli {
+  background: #c0504d;
+}
+.dialogue-libre__historique {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.dialogue-libre__historique .dialogue__echange {
+  align-self: stretch;
+}
+.dialogue-libre__formulaire {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.dialogue-libre__champ {
+  flex: 1 1 220px;
+}
+.dialogue-libre__note {
+  margin: 0;
+  font-size: var(--neo-fs-xs);
+}
+
 /* ------------------------------------------------- commandes du campus */
 /* Bouton discret, mais toujours la : on se pose la question dans le lieu. */
 .campus3d__commandes {

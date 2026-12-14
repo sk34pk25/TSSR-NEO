@@ -512,23 +512,35 @@ export class NpcRuntime {
   }
 
   /**
-   * Siege qui suit la personne : pivot a 85 % de son retournement et
-   * recul de 6 cm quand elle se tourne vers le joueur ; recul de 38 cm
-   * et pivot quand elle se leve, siege laisse recule pendant son absence,
-   * retour exact a la position de repos quand elle se rassoit.
+   * Siege qui suit la personne.
+   *
+   * Assise, elle pivote avec sa chaise : orientation du siege a 100 % de
+   * la sienne et aucun recul. Le pivot a 85 % avec recul de 6 cm
+   * desalignait l assise du dossier, et la personne paraissait encastree
+   * de travers dans sa chaise (refonte v4, lot C). Quand elle se leve,
+   * recul de 38 cm et pivot, siege laisse recule pendant son absence.
+   *
+   * Au retour, le siege est recale sur sa position de repos pendant
+   * l approche finale (dernier metre et demi), avant l assise : il ne
+   * doit plus glisser sous la personne une fois assise.
    */
   private avancerSiege(gens: Interne, delta: number): void {
     const siege = gens.spec.siege;
     if (siege === undefined) return;
     const ecart = ecartAngle(siege.orientation, gens.orientation);
-    const cibleRecul = gens.postureAssise
-      ? gens.approche || gens.engage
-        ? 0.06 * Math.min(1, Math.abs(ecart) / 0.5)
-        : 0
-      : 0.38;
+    const destination = gens.spec.itineraire?.[gens.etape];
+    const pointFinal = gens.chemin[gens.chemin.length - 1];
+    const retourAuSiege =
+      !gens.postureAssise &&
+      destination?.activite === 'assis' &&
+      pointFinal !== undefined &&
+      distancePlane(gens.position, pointFinal) < 1.5;
+    const cibleRecul = gens.postureAssise || retourAuSiege ? 0 : 0.38;
     const cibleOrientation = gens.postureAssise
-      ? siege.orientation + 0.85 * ecart
-      : siege.orientation + 0.5;
+      ? siege.orientation + ecart
+      : retourAuSiege
+        ? siege.orientation
+        : siege.orientation + 0.5;
     const pas = 0.9 * delta;
     gens.siegeRecul += Math.max(-pas, Math.min(pas, cibleRecul - gens.siegeRecul));
     gens.siegeOrientation = tournerVers(gens.siegeOrientation, cibleOrientation, delta);
@@ -651,6 +663,16 @@ export class NpcRuntime {
         const arrivee = gens.spec.itineraire?.[gens.etape];
         gens.chemin = [];
         gens.attente = arrivee?.pause ?? 6;
+        if (arrivee?.activite === 'assis' && gens.spec.siege !== undefined) {
+          /*
+           * Siege recale exactement avant l assise : l approche finale
+           * l a deja ramene (voir avancerSiege), ce recalage garantit
+           * qu il ne reste ni recul ni pivot residuel sous la personne
+           * au moment ou elle s assoit.
+           */
+          gens.siegeRecul = 0;
+          gens.siegeOrientation = gens.spec.siege.orientation;
+        }
         gens.postureAssise = arrivee?.activite === 'assis';
         gens.etat = gens.postureAssise ? 'sitting' : 'idle';
         gens.vitesse = 0;

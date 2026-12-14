@@ -118,7 +118,7 @@ describe('retournement fiable de tous les personnages', () => {
     for (let temps = 0; temps < 240 && !parti; temps += 0.1) {
       vie.avancer(0.1);
       const thomas = presence(vie, 'npc-thomas');
-      if (Math.hypot(thomas.position[0] + 5.53, thomas.position[2] + 7.02) > 3) {
+      if (Math.hypot(thomas.position[0] + 5.53, thomas.position[2] + 6.975) > 3) {
         parti = true;
         expect(thomas.siege?.position[2]).toBeCloseTo(-7.4, 1);
         expect(ecart(thomas.siege?.orientation ?? 0, 0.5)).toBeLessThan(0.15);
@@ -129,13 +129,16 @@ describe('retournement fiable de tous les personnages', () => {
     for (let temps = 0; temps < 300 && !revenu; temps += 0.1) {
       vie.avancer(0.1);
       const thomas = presence(vie, 'npc-thomas');
-      if (
-        thomas.etat === 'sitting' &&
-        Math.hypot(thomas.position[0] + 5.53, thomas.position[2] + 7.02) < 0.05 &&
-        Math.abs((thomas.siege?.position[2] ?? 0) + 7.02) < 0.02 &&
-        ecart(thomas.siege?.orientation ?? 0, 0) < 0.1
-      ) {
+      if (thomas.etat === 'sitting') {
+        /*
+         * Premiere image assis apres le retour : le siege est deja
+         * recale sur sa position de repos, avant l assise, pas en train
+         * de glisser sous Thomas (refonte v4, lot C). Son poste avance
+         * est a z -6,975, la chaise reste a z -7,02.
+         */
         revenu = true;
+        expect(Math.hypot(thomas.position[0] + 5.53, thomas.position[2] + 6.975)).toBeLessThan(0.05);
+        expect(Math.abs((thomas.siege?.position[2] ?? 0) + 7.02)).toBeLessThan(0.02);
         expect(ecart(thomas.siege?.orientation ?? 0, 0)).toBeLessThan(0.1);
       }
     }

@@ -64,9 +64,13 @@ export const MATERIALS = {
   plastiqueClair: rgb(214, 212, 208, { roughness: 0.55, texture: 'grain' }),
 
   // ------------------------------------------------------- materiel actif
-  chassisReseau: rgb(44, 48, 54, { metallic: 0.6, roughness: 0.38, texture: 'metal' }),
-  baieMetal: rgb(34, 36, 40, { metallic: 0.7, roughness: 0.3, texture: 'metal' }),
+  chassisReseau: rgb(44, 48, 54, { metallic: 0.6, roughness: 0.38, texture: 'perfore' }),
+  baieMetal: rgb(34, 36, 40, { metallic: 0.7, roughness: 0.38, texture: 'perfore' }),
   panneauBrassage: rgb(198, 200, 202, { metallic: 0.3, roughness: 0.4, texture: 'metal' }),
+  /** Carrosserie de climatisation : plastique clair perfore, pas un bloc lisse. */
+  climPerforee: rgb(214, 212, 208, { roughness: 0.55, texture: 'perfore' }),
+  /** Panneau porte-outils perfore (pegboard) de l atelier. */
+  panneauOutils: rgb(148, 118, 90, { roughness: 0.8, texture: 'perfore' }),
 
   // ------------------------------------------------------------- vitrages
   /*
@@ -87,7 +91,7 @@ export const MATERIALS = {
   menuiserie: rgb(70, 72, 76, { metallic: 0.4, roughness: 0.45, texture: 'metal' }),
 
   // ------------------------------------------------------------- vegetal
-  feuillage: rgb(76, 132, 84, { roughness: 0.9, texture: 'pelouse' }),
+  feuillage: rgb(76, 128, 84, { roughness: 0.92, texture: 'feuillage' }),
   potTerreCuite: rgb(168, 104, 76, { roughness: 0.9, texture: 'grain' }),
   terreau: rgb(58, 46, 38, { roughness: 1, texture: 'grain' }),
 
@@ -104,26 +108,29 @@ export const MATERIALS = {
     emissive: [0.34, 0.46, 0.6],
     emissiveIntensity: 1.5,
     roughness: 0.25,
+    // Contenu d ecran procedural : sans motif, la dalle emettait un aplat
+    // bleu uniforme, immediatement lu comme un panneau lumineux.
+    texture: 'ecran',
   } as MaterialSpec,
   ecranEteint: rgb(24, 26, 30, { metallic: 0.2, roughness: 0.2, texture: 'metal' }),
 
   tapisBleu: rgb(96, 116, 138, { roughness: 0.99, texture: 'moquette' }),
   tapisTerracotta: rgb(160, 120, 98, { roughness: 0.99, texture: 'moquette' }),
   tapisVert: rgb(104, 138, 112, { roughness: 0.99, texture: 'moquette' }),
-  afficheBleue: rgb(74, 118, 164, { roughness: 0.7, texture: 'grain' }),
-  afficheOrange: rgb(214, 140, 84, { roughness: 0.7, texture: 'grain' }),
-  afficheVerte: rgb(92, 150, 110, { roughness: 0.7, texture: 'grain' }),
-  afficheRouge: rgb(188, 92, 84, { roughness: 0.7, texture: 'grain' }),
+  afficheBleue: rgb(84, 116, 149, { roughness: 0.7, texture: 'grain' }),
+  afficheOrange: rgb(198, 144, 104, { roughness: 0.7, texture: 'grain' }),
+  afficheVerte: rgb(102, 144, 115, { roughness: 0.7, texture: 'grain' }),
+  afficheRouge: rgb(169, 100, 94, { roughness: 0.7, texture: 'grain' }),
   rougeSecurite: rgb(190, 44, 38, { metallic: 0.3, roughness: 0.4, texture: 'metal' }),
-  marquageJaune: rgb(216, 176, 64, { roughness: 0.8, texture: 'grain' }),
+  marquageJaune: rgb(205, 176, 95, { roughness: 0.8, texture: 'grain' }),
   pave: rgb(196, 188, 172, { roughness: 0.9, texture: 'dalles' }),
   terre: rgb(92, 70, 52, { roughness: 1, texture: 'grain' }),
   tronc: rgb(96, 72, 52, { roughness: 0.95, texture: 'grain' }),
-  feuillageClair: rgb(96, 176, 84, { roughness: 0.92, texture: 'pelouse' }),
-  feuillageFonce: rgb(34, 110, 58, { roughness: 0.92, texture: 'pelouse' }),
-  fleurRouge: rgb(196, 84, 84, { roughness: 0.8 }),
-  fleurJaune: rgb(224, 188, 84, { roughness: 0.8 }),
-  fleurBlanche: rgb(238, 236, 228, { roughness: 0.8 }),
+  feuillageClair: rgb(110, 162, 98, { roughness: 0.92, texture: 'feuillage' }),
+  feuillageFonce: rgb(48, 104, 64, { roughness: 0.92, texture: 'feuillage' }),
+  fleurRouge: rgb(174, 93, 93, { roughness: 0.85, texture: 'grain' }),
+  fleurJaune: rgb(214, 188, 113, { roughness: 0.85, texture: 'grain' }),
+  fleurBlanche: rgb(236, 233, 224, { roughness: 0.85, texture: 'grain' }),
 
   // ------------------------------------------- design : accents et signaletique
   /** Lambris colore bas de mur, decline par zone via teinte(). */

@@ -202,3 +202,22 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## Modèle de langage et reconnaissance vocale des personnages (lot D)
+
+Chargés paresseusement depuis un CDN public **uniquement à l'ouverture
+d'un dialogue** (bibliothèque et modèle) ou au premier clic micro
+(Whisper), puis servis par le cache du navigateur. Aucun serveur,
+aucun compte, aucune clé. Voir `docs/llm-personnages.md`.
+
+| Élément | Licence | Source | Usage |
+| ------- | ------- | ------ | ----- |
+| Transformers.js (`@huggingface/transformers@4.3.2`) | Apache-2.0 | https://github.com/huggingface/transformers.js (via jsDelivr) | exécution ONNX WebGPU/WASM dans le navigateur |
+| Qwen2.5-1.5B-Instruct (ONNX q4f16, ~1,22 Go) | Apache-2.0 | https://huggingface.co/onnx-community/Qwen2.5-1.5B-Instruct (modèle Qwen / Alibaba Cloud) | voix libre principale des six personnages |
+| Qwen2.5-0.5B-Instruct (ONNX q4f16 ~483 Mo, q4 ~512 Mo) | Apache-2.0 | https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct (modèle Qwen / Alibaba Cloud) | repli dégradé si le 1,5B échoue réellement |
+| Whisper base multilingue (ONNX q8, ~77 Mo) | MIT (poids OpenAI) | https://huggingface.co/onnx-community/whisper-base | reconnaissance vocale locale du joueur (bouton micro) |
+
+ONNX Runtime Web, dépendance de Transformers.js, est sous licence MIT
+(Microsoft) ; ses binaires WASM sont servis par le CDN de la
+bibliothèque. La synthèse vocale et, en repli seulement, la
+reconnaissance Web Speech sont celles du navigateur de l'utilisateur.

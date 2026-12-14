@@ -131,9 +131,12 @@ describe('approche du joueur', () => {
     // Face au joueur (est), plus de pivot limite a 0,72 rad.
     expect(ecart(pivotee.orientation, Math.PI / 2)).toBeLessThan(0.15);
     expect(pivotee.siege).toBeDefined();
-    expect(ecart(pivotee.siege?.orientation ?? 0, 0.85 * (Math.PI / 2))).toBeLessThan(0.2);
-    // Recul de 6 cm derriere la position de repos.
-    expect(pivotee.siege?.position[2]).toBeCloseTo(-7.08, 1);
+    // Pivot a 100 % : le siege a exactement l orientation de la personne,
+    // sans le recul de 6 cm qui desalignait l assise (refonte v4, lot C).
+    expect(ecart(pivotee.siege?.orientation ?? 0, pivotee.orientation)).toBeLessThan(0.1);
+    expect(ecart(pivotee.siege?.orientation ?? 0, Math.PI / 2)).toBeLessThan(0.15);
+    expect(pivotee.siege?.position[2]).toBeCloseTo(-7.02, 2);
+    expect(pivotee.siege?.position[0]).toBeCloseTo(-10.33, 2);
 
     avancer(vie, 4, [camille.position[0] + 12, 0, camille.position[2]]);
     const reprise = presence(vie, 'npc-camille');

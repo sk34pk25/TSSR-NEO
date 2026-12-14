@@ -33,7 +33,10 @@ export interface MaterialSpec {
     | 'metal'
     | 'pelouse'
     | 'bitume'
-    | 'plafond';
+    | 'plafond'
+    | 'perfore'
+    | 'ecran'
+    | 'feuillage';
 }
 
 export type GeometryKind = 'box' | 'plane' | 'cylinder' | 'tube' | 'sphere';

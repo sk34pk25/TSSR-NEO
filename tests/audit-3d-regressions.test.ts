@@ -56,11 +56,18 @@ describe('audit 3D 2026-12-13', () => {
   it('G5 : Camille et Thomas sont assis sur leur siege, pas dans le bureau', () => {
     const offices = zoneById('offices');
     expect(offices).toBeDefined();
-    for (const id of ['npc-camille', 'npc-thomas']) {
+    // Siege a 0,72 m derriere le centre du bureau (z bureau = -6,3).
+    // Thomas est avance de 4,5 cm (z -6,975, chaise inchangee) pour ne
+    // plus etre encastre dans son dossier (refonte v4, lot C).
+    const attendu: Record<string, number> = {
+      'npc-camille': -7.02,
+      'npc-thomas': -6.975,
+    };
+    for (const [id, z] of Object.entries(attendu)) {
       const npc = npcs().find((n) => n.id === id);
       expect(npc, id).toBeDefined();
-      // Siege a 0,72 m derriere le centre du bureau (z bureau = -6,3).
-      expect(npc?.position[2]).toBeCloseTo(-7.02, 1);
+      expect(npc?.position[2], id).toBeCloseTo(z, 3);
+      expect(npc?.siege?.position[2], id).toBeCloseTo(-7.02, 2);
     }
   });
 

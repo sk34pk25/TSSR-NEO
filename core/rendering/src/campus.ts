@@ -1171,17 +1171,19 @@ function amenagement(zone: CampusZone): Piece {
         objet(
           `${zone.id}-portemanteau`,
           'portemanteau',
-          [{ position: [gauche + 0.8, 0, cz + versCouloir * 2.6], yaw: 0.4 }],
+          [{ position: [gauche + 0.45, 0, cz + versCouloir * 2.6], yaw: 0.4 }],
           { kind: 'cylinder', radius: 0.28, height: 1.75 },
           MATERIALS.metalBrosse,
         ),
+        // Refonte v4 (lot B) : plantes et accessoire au sol plaques aux
+        // murs/coins (0,35-0,55 m), circulations degagees.
         plantes([
-          [gauche + 1, 0, cz - versCouloir * 1.2],
-          [droite - 0.9, 0, fond + versCouloir * 0.9],
+          [gauche + 0.55, 0, cz - versCouloir * 1.2],
+          [droite - 0.55, 0, fond + versCouloir * 0.55],
         ]),
         accessoires(zone.id, rng, [
           [droite - 1.95, 0.43, cz + versCouloir * 0.6],
-          [gauche + 1.9, 0, fond + versCouloir * 2.4],
+          [gauche + 0.4, 0, cz + versCouloir * 1.1],
         ]),
         panneauMural(
           `${zone.id}-signaletique`,
@@ -1230,14 +1232,15 @@ function amenagement(zone: CampusZone): Piece {
           { kind: 'box', size: [1.1, 2.14, 0.5] },
           MATERIALS.boisFonce,
         ),
+        // Lot B : la plante du fond etait dans un bureau ; coin sud-ouest.
         plantes([
-          [droite - 0.9, 0, fond + versCouloir * 0.8],
-          [droite - 0.9, 0, cz + versCouloir * 2.4],
+          [gauche + 0.55, 0, cz - versCouloir * 3.95],
+          [droite - 0.55, 0, cz + versCouloir * 2.4],
         ]),
         accessoires(zone.id, rng, [
-          [gauche + 0.9, 0, cz - versCouloir * 1.4],
-          [droite - 1.6, 0, cz + versCouloir * 3.1],
-          [gauche + 0.7, 0, cz + versCouloir * 3.4],
+          [gauche + 0.4, 0, cz - versCouloir * 1.4],
+          [droite - 0.4, 0, cz - versCouloir * 3.95],
+          [gauche + 0.4, 0, cz + versCouloir * 3.4],
         ]),
       );
     }
@@ -1317,8 +1320,8 @@ function amenagement(zone: CampusZone): Piece {
           { kind: 'box', size: [0.64, 1.3, 0.55] },
           MATERIALS.metalPeintSombre,
         ),
-        plantes([[droite - 0.9, 0, cz + versCouloir * 2.6]]),
-        accessoires(zone.id, rng, [[gauche + 1, 0, cz + versCouloir * 2.8]]),
+        plantes([[droite - 0.55, 0, cz + versCouloir * 3.3]]),
+        accessoires(zone.id, rng, [[gauche + 0.4, 0, cz + versCouloir * 4.05]]),
       );
     }
 
@@ -1423,7 +1426,7 @@ function amenagement(zone: CampusZone): Piece {
           [cx - 1.7, 0.89, cz + versCouloir * 0.55],
           [cx - 0.3, 0.89, cz + versCouloir * 0.3],
         ]),
-        plantes([[cx - 2.6, 0, cz + versCouloir * 2.9]]),
+        plantes([[droite - 0.55, 0, cz + versCouloir * 3.95]]),
       );
     }
 
@@ -1466,8 +1469,8 @@ function amenagement(zone: CampusZone): Piece {
           MATERIALS.plastiqueSombre,
         ),
         plantes([
-          [droite - 0.9, 0, fond + versCouloir * 1.2],
-          [droite - 0.9, 0, cz + versCouloir * 2],
+          [droite - 0.55, 0, fond + versCouloir * 0.55],
+          [droite - 0.55, 0, cz + versCouloir * 2],
         ]),
         accessoires(zone.id, rng, [[cx + 0.3, 0.4, fond + versCouloir * 0.55]]),
         objet(
@@ -1579,7 +1582,7 @@ function amenagement(zone: CampusZone): Piece {
         objet(
           `${zone.id}-tour`,
           'tour-pc',
-          [{ position: [cx + 2.75, 0, cz + versCouloir * 1.55], yaw: -0.3 }],
+          [{ position: [droite - 0.35, 0, cz + versCouloir * 1.55], yaw: -0.3 }],
           { kind: 'box', size: [0.16, 0.335, 0.34] },
           MATERIALS.plastiqueSombre,
         ),
@@ -1604,9 +1607,10 @@ function amenagement(zone: CampusZone): Piece {
         ),
         // Au sol et degages de l etabli : un carton semblait en levitation
         // sous le plateau (audit visuel).
+        // Lot B : corbeille au milieu -> mur ouest ; carton -> coin est.
         accessoires(zone.id, rng, [
-          [gauche + 3.4, 0, fond + versCouloir * 2.2],
-          [cx + 3.4, 0, cz + versCouloir * 2.6],
+          [gauche + 0.35, 0, fond + versCouloir * 0.45],
+          [droite - 0.4, 0, cz + versCouloir * 3.55],
         ]),
       );
     }
@@ -1687,7 +1691,7 @@ function amenagement(zone: CampusZone): Piece {
         objet(
           `${zone.id}-cables`,
           'cables-reseau',
-          [{ position: [cx + 3.9, 0.02, cz + versCouloir * 2.9], yaw: 1.2 }],
+          [{ position: [droite - 0.45, 0.02, cz + versCouloir * 2.9], yaw: 1.2 }],
           { kind: 'box', size: [0.6, 0.108, 0.4] },
           MATERIALS.plastiqueSombre,
         ),
@@ -1705,9 +1709,10 @@ function amenagement(zone: CampusZone): Piece {
           0,
           MATERIALS.metalBrosse,
         ),
+        // Lot B : corbeille dans une baie -> mur ouest, allee degagee.
         accessoires(zone.id, rng, [
-          [droite - 1.4, 0, cz + versCouloir * 3.4],
-          [gauche + 1, 0, cz - versCouloir * 2.6],
+          [droite - 0.4, 0, cz + versCouloir * 4.05],
+          [gauche + 0.35, 0, cz + versCouloir * 2.35],
         ]),
       );
     }
@@ -1735,7 +1740,7 @@ function amenagement(zone: CampusZone): Piece {
         objet(
           `${zone.id}-tour`,
           'tour-pc',
-          [{ position: [cx - 1.1, 0, fond + versCouloir * 0.9], yaw: 0.2 }],
+          [{ position: [cx - 1.1, 0, cz - versCouloir * 4.55], yaw: 0.2 }],
           { kind: 'box', size: [0.16, 0.335, 0.34] },
           MATERIALS.plastiqueSombre,
         ),
@@ -1762,10 +1767,10 @@ function amenagement(zone: CampusZone): Piece {
           { kind: 'box', size: [2.0, 0.788, 0.95] },
           MATERIALS.boisClair,
         ),
-        plantes([[gauche + 0.95, 0, cz + versCouloir * 3]]),
+        plantes([[gauche + 0.55, 0, cz + versCouloir * 3.95]]),
         accessoires(zone.id, rng, [
           [cx - 2.4, 0.745, fond + versCouloir * 0.9],
-          [droite - 1, 0, cz + versCouloir * 3.4],
+          [droite - 0.4, 0, cz + versCouloir * 3.4],
         ]),
       );
     }
@@ -1813,7 +1818,7 @@ function amenagement(zone: CampusZone): Piece {
           MATERIALS.tissuSiege,
           { sansCollider: true },
         ),
-        plantes([[droite - 1, 0, cz + versCouloir * 2.6]]),
+        plantes([[droite - 0.55, 0, cz + versCouloir * 3.95]]),
         objet(
           `${zone.id}-tours`,
           'tour-pc',
@@ -1863,8 +1868,9 @@ function amenagement(zone: CampusZone): Piece {
         accessoires(zone.id, rng, [
           [cx - 3.2, 0.93, cz],
           [cx + 2.2, 0.93, cz + versCouloir * 1.4],
-          [gauche + 2.4, 0, cz + versCouloir * 2.8],
-          [droite - 2.2, 0, fond + versCouloir * 3.2],
+          // Lot B : corbeille/carton au milieu -> murs ouest et est.
+          [gauche + 0.35, 0, cz + versCouloir * 3.75],
+          [droite - 0.35, 0, fond + versCouloir * 3.2],
         ]),
       );
 
@@ -2267,12 +2273,12 @@ function detailsZone(zone: CampusZone): Piece {
         objet(
           `${zone.id}-imprimante`,
           'imprimante',
-          [{ position: [droite - 0.75, 0, cz + versCouloir * 3.45], yaw: Math.PI }],
+          [{ position: [droite - 0.55, 0, cz + versCouloir * 3.45], yaw: Math.PI }],
           { kind: 'box', size: [0.99, 1.1, 0.8] },
           MATERIALS.plastiqueClair,
         ),
       );
-      nodes.push(boite(`${zone.id}-imprimante-papier`, [droite - 0.75, 1.13, cz + versCouloir * 3.38], [0.42, 0.03, 0.3], MATERIALS.stratifieBlanc));
+      nodes.push(boite(`${zone.id}-imprimante-papier`, [droite - 0.55, 1.13, cz + versCouloir * 3.38], [0.42, 0.03, 0.3], MATERIALS.stratifieBlanc));
       extincteur(gauche + 0.45, cz + versCouloir * (profondeur / 2 - 0.45));
       return fusionner({ nodes, colliders }, ...piecesDetails);
     }
@@ -2293,10 +2299,10 @@ function detailsZone(zone: CampusZone): Piece {
       affiche('lecture-affiche', cx, 1.9, fond + versCouloir * 0.045, 1.5, 1.0, MATERIALS.afficheVerte);
       horloge(cx + largeur / 2 - 0.65, fond + versCouloir * 0.135, versCouloir);
       // Lampadaire de lecture.
-      nodes.push({ id: `${zone.id}-lampadaire-base`, kind: 'cylinder', position: [cx - 3.1, 0.02, cz + versCouloir * 2.4], radius: 0.16, height: 0.04, material: MATERIALS.metalPeintSombre, static: true });
-      nodes.push({ id: `${zone.id}-lampadaire-pied`, kind: 'cylinder', position: [cx - 3.1, 0.8, cz + versCouloir * 2.4], radius: 0.035, height: 1.6, material: MATERIALS.metalBrosse, static: true });
+      nodes.push({ id: `${zone.id}-lampadaire-base`, kind: 'cylinder', position: [gauche + 0.45, 0.02, cz + versCouloir * 3.55], radius: 0.16, height: 0.04, material: MATERIALS.metalPeintSombre, static: true });
+      nodes.push({ id: `${zone.id}-lampadaire-pied`, kind: 'cylinder', position: [gauche + 0.45, 0.8, cz + versCouloir * 3.55], radius: 0.035, height: 1.6, material: MATERIALS.metalBrosse, static: true });
       nodes.push(...suspension(`${zone.id}-suspension`, cx - 1.5, cz + versCouloir * 0.4, 2.1));
-      nodes.push({ id: `${zone.id}-lampadaire-abat`, kind: 'cylinder', position: [cx - 3.1, 1.68, cz + versCouloir * 2.4], radius: 0.24, height: 0.3, material: MATERIALS.luminaire, static: true });
+      nodes.push({ id: `${zone.id}-lampadaire-abat`, kind: 'cylinder', position: [gauche + 0.45, 1.68, cz + versCouloir * 3.55], radius: 0.24, height: 0.3, material: MATERIALS.luminaire, static: true });
       // La bibliotheque realiste est integree aux rayonnages de l amenagement.
       return fusionner({ nodes, colliders }, ...piecesDetails);
     }
@@ -2310,14 +2316,14 @@ function detailsZone(zone: CampusZone): Piece {
       credenza('tv', cx, fond + versCouloir * 0.34, 2.0, 0.42, 0.5);
       nodes.push(
         boite(`${zone.id}-tele-support`, [cx, 0.95, fond + versCouloir * 0.12], [0.5, 0.5, 0.08], MATERIALS.menuiserie),
-        { id: `${zone.id}-appoint-plateau`, kind: 'cylinder', position: [droite - 0.7, 0.53, cz + versCouloir * 1.2], radius: 0.26, height: 0.04, material: MATERIALS.boisClair, static: true },
-        { id: `${zone.id}-appoint-pied`, kind: 'cylinder', position: [droite - 0.7, 0.26, cz + versCouloir * 1.2], radius: 0.035, height: 0.52, material: MATERIALS.metalPeintSombre, static: true },
-        { id: `${zone.id}-appoint-base`, kind: 'cylinder', position: [droite - 0.7, 0.02, cz + versCouloir * 1.2], radius: 0.17, height: 0.04, material: MATERIALS.metalPeintSombre, static: true },
+        { id: `${zone.id}-appoint-plateau`, kind: 'cylinder', position: [droite - 0.45, 0.53, cz + versCouloir * 1.2], radius: 0.26, height: 0.04, material: MATERIALS.boisClair, static: true },
+        { id: `${zone.id}-appoint-pied`, kind: 'cylinder', position: [droite - 0.45, 0.26, cz + versCouloir * 1.2], radius: 0.035, height: 0.52, material: MATERIALS.metalPeintSombre, static: true },
+        { id: `${zone.id}-appoint-base`, kind: 'cylinder', position: [droite - 0.45, 0.02, cz + versCouloir * 1.2], radius: 0.17, height: 0.04, material: MATERIALS.metalPeintSombre, static: true },
         ...suspension(`${zone.id}-suspension`, cx, fond + versCouloir * 1.85, 2.05),
       );
       return fusionner({ nodes, colliders }, ...piecesDetails,
         objet(`${zone.id}-tele`, 'televiseur', [{ position: [cx, 0.54, fond + versCouloir * 0.22] }], { kind: 'box', size: [1.4, 0.824, 0.14] }, MATERIALS.ecranAllume, { sansCollider: true }),
-        objet(`${zone.id}-enceinte`, 'enceinte', [{ position: [droite - 0.7, 0.55, cz + versCouloir * 1.2] }], { kind: 'box', size: [0.2, 0.26, 0.2] }, MATERIALS.plastiqueSombre),
+        objet(`${zone.id}-enceinte`, 'enceinte', [{ position: [droite - 0.45, 0.55, cz + versCouloir * 1.2] }], { kind: 'box', size: [0.2, 0.26, 0.2] }, MATERIALS.plastiqueSombre),
         objet(`${zone.id}-radio`, 'radio', [{ position: [gauche + 0.45, 0.9, cz + versCouloir * 1.65], yaw: Math.PI / 2 }], { kind: 'box', size: [0.3, 0.18, 0.16] }, MATERIALS.boisClair),
       );
     }
@@ -2327,7 +2333,7 @@ function detailsZone(zone: CampusZone): Piece {
       affiche('schema', cx, 1.9, fond + versCouloir * 0.045, 1.35, 1.05, MATERIALS.afficheBleue);
       // Rouleaux de cable au sol (l armoire realiste est dans l amenagement).
       for (const [i, mat] of [MATERIALS.afficheBleue, MATERIALS.marquageJaune].entries()) {
-        nodes.push({ id: `${zone.id}-rouleau-${i}`, kind: 'cylinder', position: [gauche + 0.75 + i * 0.55, 0.26, cz + versCouloir * 3.3], radius: 0.26, height: 0.42, material: mat, rotation: [Math.PI / 2, 0, 0], static: true });
+        nodes.push({ id: `${zone.id}-rouleau-${i}`, kind: 'cylinder', position: [gauche + 0.4, 0.26, cz + versCouloir * (3.55 - i * 0.55)], radius: 0.26, height: 0.42, material: mat, rotation: [Math.PI / 2, 0, 0], static: true });
       }
       extincteur(droite - 0.45, cz + versCouloir * (profondeur / 2 - 0.45));
       return fusionner({ nodes, colliders }, ...piecesDetails);
@@ -2338,7 +2344,7 @@ function detailsZone(zone: CampusZone): Piece {
       rayuresSol(fond + versCouloir * 2.4, 6.4);
       // Unites de refroidissement murales avec grilles.
       for (const [i, x] of [cx - 3.4, cx + 3.4].entries()) {
-        nodes.push(boite(`${zone.id}-clim-${i}`, [x, 2.25, fond + versCouloir * 0.18], [1.9, 0.62, 0.42], MATERIALS.plastiqueClair));
+        nodes.push(boite(`${zone.id}-clim-${i}`, [x, 2.25, fond + versCouloir * 0.18], [1.9, 0.62, 0.42], MATERIALS.climPerforee));
         for (let g = 0; g < 5; g += 1) nodes.push(boite(`${zone.id}-clim-grille-${i}-${g}`, [x, 2.05 + g * 0.1, fond + versCouloir * 0.41], [1.7, 0.045, 0.03], MATERIALS.menuiserie));
       }
       affiche('consignes', gauche + 0.0454, 1.8, cz + versCouloir * 2.6, 1.4, 1.0, MATERIALS.afficheRouge, true);
@@ -2355,7 +2361,7 @@ function detailsZone(zone: CampusZone): Piece {
     case 'lab-builder': {
       rayuresSol(cz + versCouloir * 2.9, 5.6);
       affiche('atelier', cx, 1.9, fond + versCouloir * 0.045, 1.35, 1.0, MATERIALS.afficheOrange);
-      nodes.push(boite(`${zone.id}-panneau-outils`, [droite - 0.15, 1.6, cz], [0.06, 1.3, 2.6], MATERIALS.boisFonce));
+      nodes.push(boite(`${zone.id}-panneau-outils`, [droite - 0.15, 1.6, cz], [0.06, 1.3, 2.6], MATERIALS.panneauOutils));
       for (let i = 0; i < 6; i += 1) nodes.push(boite(`${zone.id}-outil-${i}`, [droite - 0.21, 1.25 + (i % 2) * 0.55, cz - 1 + Math.floor(i / 2) * 0.95], [0.05, 0.42, 0.12], i % 2 ? MATERIALS.rougeSecurite : MATERIALS.metalBrosse));
       extincteur(gauche + 0.45, cz + versCouloir * (profondeur / 2 - 0.45));
       return fusionner({ nodes, colliders }, ...piecesDetails);
@@ -2551,10 +2557,11 @@ function couloir(minX: number, maxX: number): Piece {
       'plante-pot',
       varier(
         [
-          { position: [minX + 0.85, 0, -CORRIDOR_HALF + 0.62] },
-          { position: [maxX - 0.85, 0, CORRIDOR_HALF - 0.62] },
-          { position: [-5.6, 0, -CORRIDOR_HALF + 0.62] },
-          { position: [8.6, 0, CORRIDOR_HALF - 0.62] },
+          { position: [minX + 0.85, 0, -CORRIDOR_HALF + 0.55] },
+          { position: [maxX - 0.85, 0, CORRIDOR_HALF - 0.55] },
+          // Lot B : bord de l embrasure des bureaux -> trumeau plein.
+          { position: [-12, 0, -CORRIDOR_HALF + 0.55] },
+          { position: [8.6, 0, CORRIDOR_HALF - 0.55] },
         ],
         rng,
         { decalage: 0.05, rotation: Math.PI, echelle: 0.12 },
