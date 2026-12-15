@@ -19,11 +19,12 @@ vi.mock('../../apps/web/src/llm/voix.ts', () => ({
   arreterVoix: () => arreterVoix(),
 }));
 
-vi.mock('../../apps/web/src/llm/moteur.ts', () => ({
-  moteurPartage: {
-    etat: { etat: 'repos', restantesJour: 100 },
+vi.mock('../../apps/web/src/llm/moteur-local.ts', () => ({
+  moteurLocalPartage: {
+    etat: { etat: 'repos' },
     abonner: () => () => undefined,
     annuler: () => undefined,
+    precharger: () => Promise.resolve(true),
   },
 }));
 
@@ -40,20 +41,10 @@ vi.mock('../../apps/web/src/llm/service.ts', () => ({
   ) =>
     Promise.resolve({
       texte: `Reponse libre a : ${question}`,
-      source: 'llm',
+      source: 'local',
       profil: { id: personnage.id, nom: personnage.nom },
       memoire: [{ ts: 1, question, reponse: `Reponse libre a : ${question}` }],
     }),
-}));
-
-vi.mock('../../apps/web/src/llm/reconnaissance.ts', () => ({
-  TAILLE_WHISPER_MO: 40,
-  MicroPersonnage: class {
-    abandonner(): void {}
-    basculer(): Promise<void> {
-      return Promise.resolve();
-    }
-  },
 }));
 
 import { CampusInteraction } from '../../apps/web/src/components/CampusInteraction.tsx';
@@ -84,9 +75,9 @@ describe('dialogue libre branche sur la voix du campus (lot C)', () => {
     await utilisateur.click(screen.getByRole('button', { name: premiereQuestion.question }));
     expect(screen.getByText(premiereQuestion.reponse)).toBeInTheDocument();
 
-    // Aucun telechargement de modele : service distant sans cle,
-    // etat honnete affiche avec les reponses restantes du jour.
-    expect(screen.getByText(/service gratuit, sans téléchargement/)).toBeInTheDocument();
+    // Modele local seul, micro retire (decision du 2026-12-15).
+    expect(screen.getAllByText(/modèle local Qwen3/)[0]).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /micro/i })).not.toBeInTheDocument();
 
     // Pas de bouton voix propre : le bouton couper du campus gouverne.
     expect(screen.queryByRole('button', { name: /^Voix / })).not.toBeInTheDocument();

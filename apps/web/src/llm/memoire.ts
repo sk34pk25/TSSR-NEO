@@ -14,7 +14,7 @@
 export interface EchangeMemoire {
   question: string;
   reponse: string;
-  /** D'où vient la réponse : modèle local ou dialogue classique de repli. */
+  /** D'où vient la réponse ('llm' = ancien service distant, échanges déjà stockés). */
   source: 'llm' | 'local' | 'bibliotheque' | 'classique';
   /** Horodatage epoch ms, pour l'affichage et le tri. */
   ts: number;
@@ -27,7 +27,7 @@ export interface StockageMemoire {
 }
 
 /** Bornes dures : au-delà, les plus anciens échanges sont oubliés. */
-export const MAX_ECHANGES_PAR_PERSONNAGE = 12;
+export const MAX_ECHANGES_PAR_PERSONNAGE = 8;
 export const MAX_CARACTERES_MEMOIRE = 6000;
 const MAX_CARACTERES_QUESTION = 500;
 const MAX_CARACTERES_REPONSE = 600;

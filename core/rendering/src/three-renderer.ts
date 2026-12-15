@@ -1098,6 +1098,8 @@ export class ThreeRenderer implements Renderer3D {
   private profile: QualityProfile;
   private frame: number | undefined;
   private enPause = false;
+  private derniereLargeur = 0;
+  private derniereHauteur = 0;
   private raycaster = new THREE.Raycaster();
   private description: Scene3D | undefined;
   private frameTimes: number[] = [];
@@ -1188,6 +1190,10 @@ export class ThreeRenderer implements Renderer3D {
       // performance sur un vrai GPU, eteint en rendu logiciel.
       antialias: this.profile.antialias,
       powerPreference: 'high-performance',
+      // Aucun effet de la scene n utilise le tampon stencil : ne pas
+      // l allouer economise memoire GPU et bande passante, sans
+      // aucun changement visuel (verifie : aucun usage stencil).
+      stencil: false,
     });
     this.renderer.setPixelRatio(this.profile.pixelRatio);
     /*
@@ -2451,6 +2457,13 @@ export class ThreeRenderer implements Renderer3D {
     const rect = canvas.getBoundingClientRect();
     const width = Math.max(2, Math.round(rect.width));
     const height = Math.max(2, Math.round(rect.height));
+    // setSize realloue le tampon de dessin : pendant un
+    // redimensionnement de fenetre, les evenements pleuvent souvent
+    // a taille inchangee (barres de defilement, zoom) ; ne rien
+    // refaire dans ce cas.
+    if (width === this.derniereLargeur && height === this.derniereHauteur) return;
+    this.derniereLargeur = width;
+    this.derniereHauteur = height;
     renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();

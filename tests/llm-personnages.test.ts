@@ -1,11 +1,14 @@
 /**
- * Lot D — dialogue des personnages : cadrage, mémoire isolée, service
- * distant gratuit Pollinations simulé (jamais d'appel réel), bibliothèque
- * locale du cours, replis, voix, micro.
+ * Lot D — dialogue des personnages : cadrage, mémoire isolée, modèle
+ * local Qwen3 simulé (jamais de téléchargement réel), bibliothèque
+ * locale du cours, replis, voix. Micro et modèle distant retirés
+ * le 2026-12-15.
  */
 import {
   construireMessages,
   construireMessagesLocaux,
+  construirePromptSansReflexion,
+  MAX_CARACTERES_CONTEXTE_LOCAL,
   estCharabia,
   nettoyerReponse,
   nettoyerQuestion,
@@ -25,21 +28,13 @@ import {
   viderBibliotheque,
 } from '../apps/web/src/llm/bibliotheque.ts';
 import {
-  INTERVALLE_MIN_MS,
-  LIMITE_JOUR,
-  LimiteLlm,
-  MoteurLlmPartage,
-  URL_POLLINATIONS,
-  type FetchLlm,
-} from '../apps/web/src/llm/moteur.ts';
-import {
+  GENERATIONS_AVANT_RECYCLAGE,
   MoteurLocalPartage,
   REGLAGES_GENERATION_LOCALE,
   TENTATIVES_LOCALES,
   type ChargeurLocal,
 } from '../apps/web/src/llm/moteur-local.ts';
 import { PROFILS_PERSONNAGES, profilPersonnage } from '../apps/web/src/llm/personnages.ts';
-import { nettoyerTranscription } from '../apps/web/src/llm/reconnaissance.ts';
 import { repondrePersonnage } from '../apps/web/src/llm/service.ts';
 import { choisirVoix } from '../apps/web/src/llm/voix.ts';
 
@@ -213,106 +208,6 @@ describe('mémoire locale bornée et isolée', () => {
   });
 });
 
-describe('moteur distant Pollinations (simulé, aucun appel réel)', () => {
-  function reponseSimulee(texte: string, status = 200, retryApres?: string) {
-    return {
-      ok: status >= 200 && status < 300,
-      status,
-      headers: { get: (nom: string) => (nom === 'Retry-After' ? (retryApres ?? null) : null) },
-      text: async () => texte,
-    };
-  }
-
-  it('limites du service gratuit : 45 s entre questions, 100 par jour, sans clé', () => {
-    expect(INTERVALLE_MIN_MS).toBe(45_000);
-    expect(LIMITE_JOUR).toBe(100);
-    expect(URL_POLLINATIONS).toBe('https://text.pollinations.ai/');
-  });
-
-  it('envoie les messages cadrés en POST sans clé et compte la réponse', async () => {
-    const appels: { url: string; body: string }[] = [];
-    const fetchLlm: FetchLlm = async (url, init) => {
-      appels.push({ url, body: init.body });
-      return reponseSimulee('Bonjour, je vous écoute.');
-    };
-    const stockage = stockageMemoire();
-    const moteur = new MoteurLlmPartage({ fetchLlm, stockage, intervalleMinMs: 0 });
-    await expect(moteur.generer([{ role: 'user', content: 'Bonjour' }])).resolves.toBe(
-      'Bonjour, je vous écoute.',
-    );
-    expect(appels[0]?.url).toBe(URL_POLLINATIONS);
-    expect(appels[0]?.body).toContain('Bonjour');
-    expect(appels[0]?.body).not.toMatch(/api[_-]?key|authorization/i);
-    expect(moteur.restantesAujourdhui()).toBe(99);
-    expect(moteur.etat.etat).toBe('repos');
-  });
-
-  it('attend le créneau de 45 s avec compte à rebours, annulable', async () => {
-    vi.useFakeTimers();
-    try {
-      const fetchLlm: FetchLlm = async () => reponseSimulee('ok');
-      const moteur = new MoteurLlmPartage({ fetchLlm, stockage: stockageMemoire() });
-      await moteur.generer([{ role: 'user', content: 'a' }]);
-      const seconde = moteur.generer([{ role: 'user', content: 'b' }]);
-      const rejet = expect(seconde).rejects.toThrow(/annulée/i);
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(moteur.etat.etat).toBe('attente');
-      expect(moteur.etat.attenteSecondes).toBeGreaterThan(40);
-      moteur.annuler();
-      await rejet;
-      expect(moteur.etat.etat).toBe('repos');
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('402 avec Retry-After : limite honnête, pas de plantage', async () => {
-    const fetchLlm: FetchLlm = async () => reponseSimulee('limite', 402, '30');
-    const moteur = new MoteurLlmPartage({
-      fetchLlm,
-      stockage: stockageMemoire(),
-      intervalleMinMs: 0,
-    });
-    await expect(moteur.generer([{ role: 'user', content: 'a' }])).rejects.toBeInstanceOf(
-      LimiteLlm,
-    );
-    expect(moteur.etat.etat).toBe('limite');
-    expect(moteur.etat.attenteSecondes).toBe(30);
-  });
-
-  it('compteur du jour épuisé : aucun appel, limite immédiate', async () => {
-    let appels = 0;
-    const fetchLlm: FetchLlm = async () => {
-      appels += 1;
-      return reponseSimulee('ok');
-    };
-    const moteur = new MoteurLlmPartage({
-      fetchLlm,
-      stockage: stockageMemoire(),
-      intervalleMinMs: 0,
-      limiteJour: 1,
-    });
-    await moteur.generer([{ role: 'user', content: 'a' }]);
-    await expect(moteur.generer([{ role: 'user', content: 'b' }])).rejects.toBeInstanceOf(
-      LimiteLlm,
-    );
-    expect(appels).toBe(1);
-  });
-
-  it('échec réseau : état repli, erreur propre', async () => {
-    const fetchLlm: FetchLlm = async () => {
-      throw new Error('réseau coupé');
-    };
-    const moteur = new MoteurLlmPartage({
-      fetchLlm,
-      stockage: stockageMemoire(),
-      intervalleMinMs: 0,
-    });
-    await expect(moteur.generer([{ role: 'user', content: 'a' }])).rejects.toThrow(/réseau/);
-    expect(moteur.etat.etat).toBe('repli');
-  });
-});
-
 describe('bibliothèque locale du cours', () => {
   beforeEach(() => {
     viderBibliotheque();
@@ -342,62 +237,33 @@ describe('bibliothèque locale du cours', () => {
     expect(chercherDansBibliotheque('Quel temps fait-il demain ?')).toBeUndefined();
   });
 
-  it('question de cours couverte : réponse locale sans appel distant', async () => {
-    let appels = 0;
-    const fetchLlm: FetchLlm = async () => {
-      appels += 1;
-      return {
-        ok: true,
-        status: 200,
-        headers: { get: () => null },
-        text: async () => 'distant',
-      };
+  it('question de cours couverte : réponse locale sans charger le modèle', async () => {
+    let chargements = 0;
+    const chargeur: ChargeurLocal = async () => {
+      chargements += 1;
+      return async () => 'local';
     };
-    const moteur = new MoteurLlmPartage({
-      fetchLlm,
-      stockage: stockageMemoire(),
-      intervalleMinMs: 0,
-    });
     const reponse = await repondrePersonnage(
       camille,
       'Comment le DHCP attribue une adresse IP ?',
-      { moteur, stockage: stockageMemoire() },
+      { moteurLocal: new MoteurLocalPartage(chargeur), stockage: stockageMemoire() },
     );
     expect(reponse.source).toBe('bibliotheque');
     expect(reponse.texte).toContain('DHCP attribue');
-    expect(appels).toBe(0);
+    expect(chargements).toBe(0);
   });
 
-  it('limite distante atteinte : repli bibliothèque puis classique', async () => {
-    const fetchLlm: FetchLlm = async () => ({
-      ok: false,
-      status: 402,
-      headers: { get: () => '45' },
-      text: async () => 'limite',
-    });
-    const moteur = new MoteurLlmPartage({
-      fetchLlm,
-      stockage: stockageMemoire(),
-      intervalleMinMs: 0,
-    });
+  it('modèle local indisponible : repli bibliothèque puis classique', async () => {
     const chargeurEchoue: ChargeurLocal = async () => {
       throw new Error('local indisponible');
     };
     const moteurLocal = new MoteurLocalPartage(chargeurEchoue);
     const cours = await repondrePersonnage(camille, 'C’est quoi un VLAN ?', {
-      moteur,
       moteurLocal,
       stockage: stockageMemoire(),
     });
     expect(cours.source).toBe('bibliotheque');
-    // Nouveau moteur : le précédent attend son créneau de 45 s après le 402.
-    const moteur2 = new MoteurLlmPartage({
-      fetchLlm,
-      stockage: stockageMemoire(),
-      intervalleMinMs: 0,
-    });
     const classique = await repondrePersonnage(camille, 'Depuis quand exactement ?', {
-      moteur: moteur2,
       moteurLocal,
       stockage: stockageMemoire(),
     });
@@ -410,40 +276,33 @@ describe('service de dialogue et isolation entre personnages', () => {
   beforeEach(() => viderBibliotheque());
   afterEach(() => viderBibliotheque());
 
-  it('répond par le service distant, mémorise, et isole strictement les contextes', async () => {
+  it('répond par le modèle local, mémorise, et isole strictement les contextes', async () => {
     const stockage = stockageMemoire();
     const contextes: string[] = [];
-    const fetchLlm: FetchLlm = async (_url, init) => {
-      const corps = JSON.parse(init.body) as { messages: { role: string; content: string }[] };
-      contextes.push(corps.messages.map((m) => `${m.role}:${m.content}`).join('\n'));
-      return {
-        ok: true,
-        status: 200,
-        headers: { get: () => null },
-        text: async () => 'Je note, merci.',
-      };
+    const chargeur: ChargeurLocal = async () => async (messages) => {
+      contextes.push(messages.map((m) => `${m.role}:${m.content}`).join('\n'));
+      return 'Je note, merci.';
     };
-    const moteur = new MoteurLlmPartage({ fetchLlm, stockage, intervalleMinMs: 0 });
+    const moteurLocal = new MoteurLocalPartage(chargeur);
 
     const secret = 'MOT-DE-PASSE-TEMOIN-CAMILLE-42';
     const r1 = await repondrePersonnage(camille, `Mon secret est ${secret}`, {
-      moteur,
+      moteurLocal,
       stockage,
     });
-    expect(r1.source).toBe('llm');
+    expect(r1.source).toBe('local');
 
     const r2 = await repondrePersonnage(lea, 'Que vous a dit Camille ?', {
-      moteur,
+      moteurLocal,
       stockage,
     });
-    expect(r2.source).toBe('llm');
+    expect(r2.source).toBe('local');
     const contexteLea = contextes[1] as string;
     expect(contexteLea).not.toContain(secret);
     expect(contexteLea).toContain('Tu es Lea Moreau');
     expect(contexteLea).not.toContain('Tu es Camille Renard');
-    expect(contexteLea).toContain('Isolation stricte');
 
-    await repondrePersonnage(camille, 'Vous vous souvenez ?', { moteur, stockage });
+    await repondrePersonnage(camille, 'Vous vous souvenez ?', { moteurLocal, stockage });
     expect(contextes[2]).toContain(secret);
     expect(contextes[2]).toContain('Tu es Camille Renard');
 
@@ -458,7 +317,7 @@ describe('service de dialogue et isolation entre personnages', () => {
     >;
     const messages = construireMessages(
       profil,
-      [{ question: 'q-thomas', reponse: 'r-thomas', source: 'llm', ts: 1 }],
+      [{ question: 'q-thomas', reponse: 'r-thomas', source: 'local', ts: 1 }],
       'Nouvelle question',
     );
     expect(messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
@@ -466,7 +325,7 @@ describe('service de dialogue et isolation entre personnages', () => {
   });
 });
 
-describe('voix et micro', () => {
+describe('voix des personnages', () => {
   it('choisit une voix française du bon timbre', () => {
     const voix = [
       { name: 'Microsoft Paul - French (France)', lang: 'fr-FR' },
@@ -483,9 +342,7 @@ describe('voix et micro', () => {
     expect(choisirVoix(voix, masculine)?.name).toContain('Paul');
   });
 
-  it('nettoie une transcription', () => {
-    expect(nettoyerTranscription('  depuis   quand\nça dure ? ')).toBe('depuis quand ça dure ?');
-  });
+
 });
 
 
@@ -503,7 +360,7 @@ describe('garde-fous anti-charabia et hors-sujet', () => {
       ReturnType<typeof profilPersonnage>
     >;
     const messages = construireMessagesLocaux(profil, [], 'Bonjour');
-    expect(messages[0]?.content).toContain('/no_think');
+    expect(messages[messages.length - 1]?.content).toContain('/no_think');
     // Exemples de bonnes réponses, dont la redirection hors sujet.
     expect(messages.some((m) => m.role === 'assistant' && m.content === profil.redirection)).toBe(
       true,
@@ -529,50 +386,110 @@ describe('garde-fous anti-charabia et hors-sujet', () => {
     expect(nettoyerReponse('xqzwkj plmnbvc xzqwkj plmnbvc', profil)).toBeNull();
   });
 
-  it('charabia distant = repli local réglé, jamais affiché', async () => {
-    const fetchLlm: FetchLlm = async () => ({
-      ok: true,
-      status: 200,
-      headers: { get: () => null },
-      text: async () => 'xqzwkj plmnbvc xzqwkj plmnbvc xzqwkj',
-    });
-    const moteur = new MoteurLlmPartage({
-      fetchLlm,
-      stockage: stockageMemoire(),
-      intervalleMinMs: 0,
-    });
+  it('charabia local = repli classique, jamais affiché', async () => {
     const chargeur: ChargeurLocal = async () => async () =>
-      'Bonjour, je suis Camille, mon poste est sans réseau depuis ce matin.';
-    const moteurLocal = new MoteurLocalPartage(chargeur);
-    const reponse = await repondrePersonnage(camille, 'Bonjour, que se passe-t-il ?', {
-      moteur,
-      moteurLocal,
+      'xqzwkj plmnbvc xzqwkj plmnbvc xzqwkj';
+    const reponse = await repondrePersonnage(camille, 'Depuis quand exactement ?', {
+      moteurLocal: new MoteurLocalPartage(chargeur),
       stockage: stockageMemoire(),
     });
-    expect(reponse.source).toBe('local');
-    expect(reponse.texte).toContain('Camille');
+    expect(reponse.source).toBe('classique');
+    expect(reponse.texte).toContain('huit heures');
   });
 
-  it('hors sujet : le cadre impose la redirection, distant comme local', async () => {
+  it('hors sujet : le cadre impose la redirection', async () => {
     const profil = profilPersonnage('npc-lea') as NonNullable<
       ReturnType<typeof profilPersonnage>
     >;
     expect(promptSysteme(profil)).toContain('rediri');
-    const fetchLlm: FetchLlm = async () => ({
-      ok: true,
-      status: 200,
-      headers: { get: () => null },
-      text: async () => profil.redirection,
-    });
-    const moteur = new MoteurLlmPartage({
-      fetchLlm,
+    const messages = construireMessagesLocaux(profil, [], 'Parle-moi des voitures de sport');
+    expect(messages.some((m) => m.role === 'assistant' && m.content === profil.redirection)).toBe(
+      true,
+    );
+  });
+
+  it('préchargement dédupliqué et génération en flux', async () => {
+    let chargements = 0;
+    const chargeur: ChargeurLocal = async () => {
+      chargements += 1;
+      return async (_messages, onPartiel) => {
+        onPartiel?.('Bonjour, ');
+        onPartiel?.('Bonjour, je vous écoute.');
+        return 'Bonjour, je vous écoute.';
+      };
+    };
+    const moteurLocal = new MoteurLocalPartage(chargeur);
+    await Promise.all([moteurLocal.precharger(), moteurLocal.precharger()]);
+    expect(chargements).toBe(1);
+    expect(moteurLocal.etat.etat).toBe('pret');
+    const partiels: string[] = [];
+    const reponse = await repondrePersonnage(camille, 'Bonjour, que se passe-t-il ?', {
+      moteurLocal,
       stockage: stockageMemoire(),
-      intervalleMinMs: 0,
+      onPartiel: (t) => partiels.push(t),
     });
-    const reponse = await repondrePersonnage(lea, 'Parle-moi des voitures de sport', {
-      moteur,
-      stockage: stockageMemoire(),
-    });
-    expect(reponse.texte).toBe(profil.redirection);
+    expect(reponse.source).toBe('local');
+    expect(partiels).toEqual(['Bonjour, ', 'Bonjour, je vous écoute.']);
+    expect(chargements).toBe(1);
+  });
+
+  it('longue conversation : contexte borné, worker recyclé, aucun ralentissement croissant', async () => {
+    let chargements = 0;
+    const taillesContexte: number[] = [];
+    const chargeur: ChargeurLocal = async () => {
+      chargements += 1;
+      return async (messages) => {
+        taillesContexte.push(messages.reduce((somme, m) => somme + m.content.length, 0));
+        return 'Je note, merci, je continue mon travail sur le campus.';
+      };
+    };
+    const moteurLocal = new MoteurLocalPartage(chargeur);
+    const stockage = stockageMemoire();
+    for (let i = 0; i < 60; i += 1) {
+      const reponse = await repondrePersonnage(
+        camille,
+        `Question numéro ${i} sur mon poste et le réseau du campus, merci de répondre simplement.`,
+        { moteurLocal, stockage },
+      );
+      expect(reponse.source).toBe('local');
+    }
+    // Plafond strict jamais dépassé, et pas de croissance entre le
+    // début et la fin de la conversation.
+    expect(Math.max(...taillesContexte)).toBeLessThanOrEqual(MAX_CARACTERES_CONTEXTE_LOCAL);
+    const debut = taillesContexte.slice(5, 15);
+    const fin = taillesContexte.slice(-10);
+    expect(Math.max(...fin)).toBeLessThanOrEqual(Math.max(...debut) + 300);
+    // Purge : le worker a été recyclé (rechargé depuis le cache).
+    expect(chargements).toBeGreaterThanOrEqual(Math.floor(60 / GENERATIONS_AVANT_RECYCLAGE));
+    // Mémoire bornée malgré 60 échanges.
+    expect(new MemoirePersonnage('npc-camille', stockage).lire().length).toBeLessThanOrEqual(8);
+  });
+
+  it('réflexion coupée par construction : bloc think vide prérempli, aucun jeton généré', () => {
+    const profil = profilPersonnage('npc-camille') as NonNullable<
+      ReturnType<typeof profilPersonnage>
+    >;
+    const messages = construireMessagesLocaux(profil, [], 'Bonjour');
+    // Tokenizer qui honore enable_thinking=false (gabarit Qwen3).
+    let optionsVues: Record<string, unknown> = {};
+    const prompt = construirePromptSansReflexion(
+      {
+        apply_chat_template: (_m, options) => {
+          optionsVues = options;
+          return '<|im_start|>assistant\n<think>\n\n</think>\n\n';
+        },
+      },
+      messages,
+    );
+    expect(optionsVues.enable_thinking).toBe(false);
+    expect(prompt?.endsWith('<think>\n\n</think>\n\n')).toBe(true);
+    // Gabarit qui ignore l'option : préremplissage manuel du bloc vide.
+    const prompt2 = construirePromptSansReflexion(
+      { apply_chat_template: () => '<|im_start|>assistant\n' },
+      messages,
+    );
+    expect(prompt2?.endsWith('<think>\n\n</think>\n\n')).toBe(true);
+    // Sans tokenizer : repli messages + /no_think en fin de question.
+    expect(construirePromptSansReflexion(undefined, messages)).toBeUndefined();
   });
 });
