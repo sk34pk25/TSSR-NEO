@@ -15,7 +15,7 @@ export interface EchangeMemoire {
   question: string;
   reponse: string;
   /** D'où vient la réponse : modèle local ou dialogue classique de repli. */
-  source: 'llm' | 'classique';
+  source: 'llm' | 'local' | 'bibliotheque' | 'classique';
   /** Horodatage epoch ms, pour l'affichage et le tri. */
   ts: number;
 }
@@ -52,7 +52,7 @@ function estEchange(valeur: unknown): valeur is EchangeMemoire {
   return (
     typeof e.question === 'string' &&
     typeof e.reponse === 'string' &&
-    (e.source === 'llm' || e.source === 'classique') &&
+    (e.source === 'llm' || e.source === 'local' || e.source === 'bibliotheque' || e.source === 'classique') &&
     typeof e.ts === 'number'
   );
 }

@@ -1070,13 +1070,14 @@
   border-radius: 999px;
   background: var(--neo-text-dim);
 }
-.dialogue-libre__pastille--chargement,
+.dialogue-libre__pastille--attente,
 .dialogue-libre__pastille--generation {
   background: #e0a800;
 }
-.dialogue-libre__pastille--pret {
+.dialogue-libre__pastille--repos {
   background: #2e9e5b;
 }
+.dialogue-libre__pastille--limite,
 .dialogue-libre__pastille--repli {
   background: #c0504d;
 }

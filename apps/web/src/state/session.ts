@@ -22,6 +22,7 @@ import {
   suggestDifficulty,
 } from '@tssr/progression';
 import { KnowledgeLibrary } from '@tssr/knowledge';
+import { enregistrerEntreesCours } from '../llm/bibliotheque.ts';
 import { MissionRunner, ScenarioRegistry, applyVariant, pickVariant } from '@tssr/mission-engine';
 import { SimulationWorld } from '@tssr/sim-world';
 import { Nova } from '@tssr/nova';
@@ -138,6 +139,18 @@ export class AppSession {
 
   constructor() {
     this.registry.register(trainingLabScenario);
+    // Bibliothèque locale des personnages : même contenu de cours
+    // intégré au jeu, cherché en local (rien depuis un autre site).
+    // Chaque futur module adapté y déposera ses entrées de la même façon.
+    enregistrerEntreesCours(
+      trainingLabKnowledge.map((entree) => ({
+        id: entree.id,
+        titre: typeof entree.title === 'string' ? entree.title : entree.id,
+        resume: typeof entree.summary === 'string' ? entree.summary : '',
+        texte: typeof entree.body === 'string' ? entree.body : '',
+        module: 'Labo de formation',
+      })),
+    );
     this.library
       .addEntries(trainingLabKnowledge)
       .addCompetencies(trainingLabCompetencies)

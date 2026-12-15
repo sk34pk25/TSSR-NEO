@@ -1,5 +1,5 @@
 /**
- * Worker du modèle local des personnages.
+ * Worker du repli local des personnages (Qwen3-0,6B réglé).
  *
  * Tout le travail lourd (téléchargement, compilation WebGPU/WASM,
  * génération) vit ici, hors du fil principal : le rendu 3D et
@@ -12,11 +12,14 @@
  */
 
 import type { MessageChat } from './cadrage.ts';
-import type { TentativeModele } from './moteur.ts';
-import { URL_BIBLIOTHEQUE_LLM } from './moteur.ts';
+import {
+  REGLAGES_GENERATION_LOCALE,
+  URL_BIBLIOTHEQUE_LLM,
+  type TentativeLocale,
+} from './moteur-local.ts';
 
 export type MessageVersWorker =
-  | { type: 'charger'; tentative: TentativeModele }
+  | { type: 'charger'; tentative: TentativeLocale }
   | { type: 'generer'; id: number; messages: readonly MessageChat[] };
 
 export type MessageDepuisWorker =
@@ -59,7 +62,7 @@ function extraireTexte(sortie: unknown): string {
   throw new Error('Réponse du modèle illisible');
 }
 
-async function charger(tentative: TentativeModele): Promise<void> {
+async function charger(tentative: TentativeLocale): Promise<void> {
   // Échec rapide et réel, pas une estimation : sans WebGPU exposé par
   // le navigateur, la tentative WebGPU ne peut pas aboutir, on passe
   // tout de suite au WASM au lieu de télécharger pour rien.
@@ -85,13 +88,9 @@ async function charger(tentative: TentativeModele): Promise<void> {
 
 async function generer(id: number, messages: readonly MessageChat[]): Promise<void> {
   if (!pipeline) throw new Error('Modèle non chargé');
-  const sortie = await pipeline(messages, {
-    max_new_tokens: 90,
-    do_sample: true,
-    temperature: 0.6,
-    top_p: 0.9,
-    repetition_penalty: 1.15,
-  });
+  // Réglages anti-charabia : température basse, réflexion désactivée
+  // par /no_think dans le prompt système (voir cadrage.ts).
+  const sortie = await pipeline(messages, { ...REGLAGES_GENERATION_LOCALE });
   contexte.postMessage({ type: 'reponse', id, texte: extraireTexte(sortie) });
 }
 

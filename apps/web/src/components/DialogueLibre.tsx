@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DialogueClassique } from '../llm/cadrage.ts';
 import type { EchangeMemoire } from '../llm/memoire.ts';
+import { moteurLocalPartage, type InstantaneLocal } from '../llm/moteur-local.ts';
 import { moteurPartage, type InstantaneMoteur } from '../llm/moteur.ts';
 import { MicroPersonnage, TAILLE_WHISPER_MO, type EtatMicro } from '../llm/reconnaissance.ts';
 import {
@@ -16,13 +17,12 @@ import type { ProfilPersonnage } from '../llm/personnages.ts';
  * Discussion libre avec un personnage (lot D).
  *
  * Point d'intégration minimal et documenté : `CampusInteraction` rend ce
- * composant sous le dialogue classique. Le petit modèle local
- * (Qwen 0,5B, dans un worker isolé) ne commence à se télécharger qu'à
- * la première question libre envoyée (ou au micro) : ouvrir un
- * dialogue, cliquer dans le champ ou taper ne charge rien, et le
- * campus reste fluide pendant le chargement, annulable à tout moment.
- * Le dialogue classique ne sert de réponse libre qu'en tout dernier
- * recours, après échec réel ou annulation.
+ * composant sous le dialogue classique. L'intelligence vient du
+ * service distant gratuit Pollinations, sans clé ni téléchargement
+ * (décision du 2026-12-14 : le modèle local sortait du charabia).
+ * Limites honnêtes affichées : une question toutes les 45 s
+ * (compte à rebours), 100 réponses par jour ; au-delà, repli sur la
+ * bibliothèque locale du cours puis le dialogue classique.
  *
  * Voix : si `onReponse` est fourni (lot C, branchement effectif depuis
  * Campus3D via CampusInteraction), l'appelant possède la synthèse
@@ -41,23 +41,23 @@ interface DialogueLibreProps {
 }
 
 function libelleEtat(instantane: InstantaneMoteur): string {
+  const restantes =
+    instantane.restantesJour !== undefined
+      ? ` · ${instantane.restantesJour} réponses gratuites restantes aujourd'hui`
+      : '';
   switch (instantane.etat) {
     case 'repos':
-      return 'Modèle local léger : se chargera à votre première question envoyée';
-    case 'chargement': {
-      const tentative = instantane.tentative;
-      const progression =
-        instantane.progression !== undefined && instantane.progression > 0
-          ? ` ${instantane.progression} %`
-          : '';
-      return `Modèle local : chargement ${tentative?.libelle ?? ''}${progression} (premier usage ~${tentative?.tailleMo ?? ''} Mo, ensuite en cache)`;
-    }
-    case 'pret':
-      return `Modèle local prêt : ${instantane.tentative?.libelle ?? ''}`;
+      return `Personnage connecté (service gratuit, sans téléchargement)${restantes}`;
+    case 'attente':
+      return `Prochaine question dans ${instantane.attenteSecondes ?? 45} s (limite du service gratuit)${restantes}`;
     case 'generation':
       return 'Réflexion…';
+    case 'limite':
+      return instantane.attenteSecondes
+        ? `Limite du service gratuit : réessayez dans ${instantane.attenteSecondes} s, réponses locales en attendant`
+        : 'Limite gratuite du jour atteinte : réponses locales du cours';
     case 'repli':
-      return 'Modèle local indisponible : réponses classiques';
+      return 'Service distant indisponible : réponses locales du cours';
   }
 }
 
@@ -71,6 +71,7 @@ export function DialogueLibre({
   const [question, setQuestion] = useState('');
   const [memoire, setMemoire] = useState<EchangeMemoire[]>(() => memoireDuPersonnage(personnageId));
   const [etat, setEtat] = useState<InstantaneMoteur>(moteurPartage.etat);
+  const [etatLocal, setEtatLocal] = useState<InstantaneLocal>(moteurLocalPartage.etat);
   const [envoi, setEnvoi] = useState(false);
   const [voixActive, setVoixActive] = useState(true);
   const [etatMicro, setEtatMicro] = useState<EtatMicro>('repos');
@@ -83,18 +84,12 @@ export function DialogueLibre({
   const personnage = { id: personnageId, nom, dialogue };
   const profil = profilPour(personnage);
 
-  // Chargement paresseux : seulement à la première question envoyée
-  // ou au micro, jamais à l'ouverture, au focus ou à la saisie.
-  const chargementLanceRef = useRef(false);
-  const demarrerChargement = (): void => {
-    if (chargementLanceRef.current) return;
-    chargementLanceRef.current = true;
-    void moteurPartage.precharger();
-  };
   useEffect(() => {
     const desabonner = moteurPartage.abonner(setEtat);
+    const desabonnerLocal = moteurLocalPartage.abonner(setEtatLocal);
     return () => {
       desabonner();
+      desabonnerLocal();
       microRef.current?.abandonner();
       // Si l appelant possede la voix (lot C), c est lui qui fait taire
       // a la fermeture : annuler ici la synthese globale couperait sa
@@ -106,7 +101,6 @@ export function DialogueLibre({
   const envoyer = async (texte: string): Promise<void> => {
     const propre = texte.trim();
     if (!propre || envoi) return;
-    demarrerChargement();
     setEnvoi(true);
     setQuestion('');
     try {
@@ -122,7 +116,6 @@ export function DialogueLibre({
   };
 
   const basculerMicro = (): void => {
-    demarrerChargement();
     microRef.current ??= new MicroPersonnage();
     void microRef.current.basculer({
       onEtat: (nouvelEtat, detail) => {
@@ -145,25 +138,27 @@ export function DialogueLibre({
           className={`dialogue-libre__pastille dialogue-libre__pastille--${etat.etat}`}
           aria-hidden="true"
         />
-        {libelleEtat(etat)}
-        {etat.etat === 'chargement' || etat.etat === 'generation' ? (
+        {etatLocal.etat === 'chargement'
+          ? `Repli local : chargement ${etatLocal.tentative?.libelle ?? ''} ${etatLocal.progression ?? 0} % (~${etatLocal.tentative?.tailleMo ?? ''} Mo, ensuite en cache)`
+          : etatLocal.etat === 'generation'
+            ? 'Réflexion locale…'
+            : libelleEtat(etat)}
+        {etat.etat === 'attente' ||
+        etat.etat === 'generation' ||
+        etatLocal.etat === 'chargement' ||
+        etatLocal.etat === 'generation' ? (
           <button
             type="button"
             className="neo-btn neo-btn--sm neo-btn--ghost"
-            onClick={() => moteurPartage.annuler()}
+            onClick={() => {
+              moteurPartage.annuler();
+              moteurLocalPartage.annuler();
+            }}
           >
-            Annuler le modèle
+            Annuler
           </button>
         ) : null}
       </p>
-      {etat.etat === 'chargement' ? (
-        <progress
-          className="dialogue-libre__progression"
-          max={100}
-          value={etat.progression ?? 0}
-          aria-label="Progression du chargement du modèle local"
-        />
-      ) : null}
 
       {memoire.length > 0 ? (
         <div className="dialogue-libre__historique">
@@ -247,8 +242,8 @@ export function DialogueLibre({
         </p>
       ) : (
         <p className="neo-dim dialogue-libre__note">
-          Réponses générées sur votre machine, mémoire propre à {profil.nom.split(' ')[0]}. Micro :
-          Whisper local, permission seulement au clic.
+          Réponses du service gratuit Pollinations ou de la bibliothèque locale du cours, mémoire
+          propre à {profil.nom.split(' ')[0]}. Micro : Whisper local, permission seulement au clic.
         </p>
       )}
     </div>

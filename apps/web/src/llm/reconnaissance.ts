@@ -17,7 +17,7 @@
  *    n'est qu'un repli, signalé dans l'interface.
  */
 
-import { URL_BIBLIOTHEQUE_LLM } from './moteur.ts';
+import { URL_BIBLIOTHEQUE_LLM } from './moteur-local.ts';
 
 export const MODELE_WHISPER = 'onnx-community/whisper-base';
 export const TAILLE_WHISPER_MO = 77;

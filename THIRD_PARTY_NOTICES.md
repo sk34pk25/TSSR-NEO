@@ -2,6 +2,13 @@
 
 TSSR NEO est publie sous licence MIT. Aucune dependance payante n est requise.
 
+## Service distant
+
+| Composant | Licence / conditions | Source | Usage |
+| --- | --- | --- | --- |
+| Qwen3-0.6B-ONNX-OPT (q4f16 ~355 Mo, q4 ~403 Mo) | Apache-2.0 | https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX-OPT (Qwen / Alibaba Cloud) | repli local des personnages, worker isolé, réflexion désactivée |
+| Pollinations Classic (texte) | Service gratuit sans clé, conditions Pollinations, limites anonymes par IP | https://text.pollinations.ai/ | intelligence des personnages, repli local si limite |
+
 ## Dependances d execution
 
 | Paquet           | Licence | Usage                              |
@@ -213,7 +220,6 @@ aucun compte, aucune clé. Voir `docs/llm-personnages.md`.
 | Élément | Licence | Source | Usage |
 | ------- | ------- | ------ | ----- |
 | Transformers.js (`@huggingface/transformers@4.3.2`) | Apache-2.0 | https://github.com/huggingface/transformers.js (via jsDelivr) | exécution ONNX WebGPU/WASM dans le navigateur |
-| Qwen2.5-0.5B-Instruct (ONNX q4f16 ~483 Mo, q4 ~512 Mo) | Apache-2.0 | https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct (modèle Qwen / Alibaba Cloud) | modèle local unique des six personnages, worker isolé (WebGPU puis WASM) |
 | Whisper base multilingue (ONNX q8, ~77 Mo) | MIT (poids OpenAI) | https://huggingface.co/onnx-community/whisper-base | reconnaissance vocale locale du joueur (bouton micro) |
 
 ONNX Runtime Web, dépendance de Transformers.js, est sous licence MIT

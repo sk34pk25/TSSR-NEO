@@ -13,7 +13,6 @@ import userEvent from '@testing-library/user-event';
 
 const parlerPersonnage = vi.fn(() => true);
 const arreterVoix = vi.fn();
-const precharger = vi.fn(() => Promise.resolve(true));
 
 vi.mock('../../apps/web/src/llm/voix.ts', () => ({
   parlerPersonnage: (...args: unknown[]) => parlerPersonnage(...(args as [])),
@@ -22,9 +21,9 @@ vi.mock('../../apps/web/src/llm/voix.ts', () => ({
 
 vi.mock('../../apps/web/src/llm/moteur.ts', () => ({
   moteurPartage: {
-    etat: { etat: 'pret', tentative: { libelle: 'Qwen2.5 0,5B · WebGPU', tailleMo: 483 } },
+    etat: { etat: 'repos', restantesJour: 100 },
     abonner: () => () => undefined,
-    precharger: () => precharger(),
+    annuler: () => undefined,
   },
 }));
 
@@ -85,22 +84,19 @@ describe('dialogue libre branche sur la voix du campus (lot C)', () => {
     await utilisateur.click(screen.getByRole('button', { name: premiereQuestion.question }));
     expect(screen.getByText(premiereQuestion.reponse)).toBeInTheDocument();
 
-    // Ouvrir le dialogue (classique) ne charge ni CDN ni modele.
-    expect(precharger).not.toHaveBeenCalled();
+    // Aucun telechargement de modele : service distant sans cle,
+    // etat honnete affiche avec les reponses restantes du jour.
+    expect(screen.getByText(/service gratuit, sans téléchargement/)).toBeInTheDocument();
 
     // Pas de bouton voix propre : le bouton couper du campus gouverne.
     expect(screen.queryByRole('button', { name: /^Voix / })).not.toBeInTheDocument();
 
-    // Focus et saisie ne chargent rien non plus (retour Patrik
-    // 2026-12-14 : le gros chargement au clic gelait le site).
     await utilisateur.click(screen.getByLabelText(`Votre question à ${npc.nom}`));
     await utilisateur.type(
       screen.getByLabelText(`Votre question à ${npc.nom}`),
       'Depuis quand ?',
     );
-    expect(precharger).not.toHaveBeenCalled();
     await utilisateur.click(screen.getByRole('button', { name: 'Demander' }));
-    expect(precharger).toHaveBeenCalledTimes(1);
 
     await waitFor(() =>
       expect(onReponseLibre).toHaveBeenCalledWith(

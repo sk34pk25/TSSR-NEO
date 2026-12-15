@@ -1,46 +1,55 @@
 # LLM des personnages (lot D)
 
-Discussion libre avec les six personnages du campus : un seul petit modèle
-de langage, partagé, tourne **dans le navigateur** ; chaque personnage a
+Discussion libre avec les six personnages du campus : intelligence
+distante gratuite sans clé, bibliothèque locale du cours en repli ;
+chaque personnage a
 son âme (personnalité, rôle, tâche, faits connus, limites), sa mémoire
 locale strictement séparée et sa voix. Aucun serveur, aucun compte,
 aucune clé. Le dialogue classique écrit reste en place et ne sert de
 réponse libre qu'en tout dernier recours.
 
-## Chaîne de tentatives (décision de Patrik du 2026-12-14)
+## Ordre de réponse (décision de Patrik du 2026-12-14 au soir)
 
-La première version tentait Qwen2.5-1.5B (~1,22 Go) sur le fil
-principal : chez Patrik, le chargement a gelé le site et la bascule
-vers le 0,5B n'est jamais arrivée, car le délai maximal abandonnait
-l'attente sans annuler le chargement sous-jacent. Le 1,5B est donc
-retiré. Seul le petit Qwen 0,5B reste, dans un **worker isolé**
-(`apps/web/src/llm/worker-llm.ts`) : le fil principal et le rendu 3D
-ne gèlent plus, et annulation, délai dépassé ou échec terminent le
-worker pour libérer réellement la mémoire avant la tentative suivante
-ou le repli classique.
+Le modèle local (Qwen 0,5B, ~483 Mo) sortait du charabia chez
+Patrik : il est **retiré**, worker compris. L'intelligence vient du
+service distant gratuit **Pollinations Classic**, sans compte ni clé
+(donc rien à voler dans le code public) :
+`POST https://text.pollinations.ai/` avec les messages cadrés,
+réponse texte brut. Limites anonymes par IP du joueur : une requête
+à la fois, au moins **45 s entre questions**, au plus **100 réponses
+par jour** (remise à zéro 00:00 UTC) ; au-delà, 402/429 avec
+`Retry-After`. Service « best effort », sans garantie : le jeu
+fonctionne toujours sans lui.
 
-| #   | Modèle                                        | Moteur   | Fichier modèle                                  | Licence                   |
-| --- | --------------------------------------------- | -------- | ----------------------------------------------- | ------------------------- |
-| 1   | `onnx-community/Qwen2.5-0.5B-Instruct`, q4f16 | WebGPU   | ~483 Mo (483 003 582 octets) + tokenizer ~7 Mo  | Apache-2.0 (Qwen/Alibaba) |
-| 2   | `onnx-community/Qwen2.5-0.5B-Instruct`, q4    | WASM/CPU | ~512 Mo                                         | Apache-2.0                |
-| —   | Dialogue classique écrit                      | —        | 0                                               | —                         |
+Ordre de réponse (`service.ts`) :
 
-Bibliothèque : Transformers.js (`@huggingface/transformers@4.3.2`,
-Apache-2.0), importée dans le worker **seulement à la première
-question libre envoyée** (ou au micro) : rien dans le bundle initial,
-rien au chargement du campus, rien à l'ouverture d'un dialogue, au
-focus ou à la saisie dans le champ. Le modèle vient de Hugging Face
-à cette première question, puis le cache du navigateur (Cache API)
-le sert ; les visites suivantes ne retéléchargent pas. Progression
-visible (barre + pourcentage + taille), bouton « Annuler le modèle »
-pendant chargement et génération. Sans WebGPU exposé, la tentative
-WebGPU échoue immédiatement et le WASM prend le relais sans
-téléchargement inutile.
+1. **Bibliothèque locale du cours** (`llm/bibliotheque.ts`) si la
+   question recouvre fortement une entrée : instantané, exact,
+   aucun quota. Le cours sera intégré directement dans TSSR-NEO, de
+   manière adaptée et en local (rien récupéré depuis un autre
+   site) ; chaque module dépose ses entrées via
+   `enregistrerEntreesCours`. Aujourd'hui : les fiches du labo de
+   formation déjà dans le jeu.
+2. **Pollinations** pour la conversation libre, attente de 45 s
+   affichée en compte à rebours, compteur du jour affiché,
+   annulation réelle.
+3. **Repli local Qwen3-0,6B réglé** (`moteur-local.ts`, worker
+   isolé annulable) : `onnx-community/Qwen3-0.6B-ONNX-OPT`, q4f16
+   WebGPU ~355 Mo puis q4 WASM ~403 Mo, Apache-2.0, téléchargé
+   seulement au premier repli réel puis en cache. Réglages
+   anti-charabia : réflexion désactivée (`/no_think`, blocs
+   `<think>` retirés), température 0,3, top_p 0,8, pénalité de
+   répétition 1,2, prompt système raccourci avec exemples de
+   bonnes réponses et de redirection hors sujet, mémoire 2 échanges.
+   Qwen2.5-0,5B est complètement retiré.
+4. **Bibliothèque locale, puis dialogue classique.** Jamais de plantage.
 
-Pourquoi Qwen et pas Gemma : Gemma est sous licence restrictive et pas
-plus léger à qualité comparable ; Qwen2.5 est Apache-2.0, multilingue,
-français correct pour des répliques courtes cadrées. La q4f16 est la
-quantization la plus légère viable du 0,5B.
+Garde-fous, distant comme local : cadre personnage strict (rôle,
+faits connus seulement, limites, isolation), réponses courtes
+(3 phrases max), redirection hors sujet, filtre de sortie
+`estCharabia` (boucles, mots sans voyelle, non-français, réflexion)
+— charabia détecté = repli suivant, jamais affiché. Tests dédiés
+hors-sujet et charabia dans `tests/llm-personnages.test.ts`.
 
 ## Âme, cadrage, isolation
 
@@ -82,25 +91,25 @@ dans `tests/llm-personnages.test.ts`.
 
 ## Indicateur d'état
 
-Pastille discrète + libellé dans le dialogue : chargement (modèle,
-barre de progression, taille du premier téléchargement, bouton
-annuler), prêt, réflexion, repli classique.
+Pastille discrète + libellé dans le dialogue : connecté (réponses
+gratuites restantes du jour), attente avec compte à rebours,
+réflexion, limite atteinte, repli local. Bouton annuler pendant
+l'attente et la réflexion.
 
 ## Point d'intégration
 
 - Modules séparés : `apps/web/src/llm/` (`personnages`, `cadrage`,
-  `memoire`, `moteur`, `service`, `voix`, `reconnaissance`, `index`).
+  `memoire`, `moteur`, `bibliotheque`, `service`, `voix`, `reconnaissance`, `index`).
 - Composant : `apps/web/src/components/DialogueLibre.tsx`.
 - Intégration minimale : une ligne dans `CampusInteraction.tsx` sous le
   dialogue classique. `Campus3D.tsx` et `npc.ts` (lot C) non touchés.
 - API : `repondrePersonnage(personnage, question, { contexteMission })`
-  rend `{ texte, source: 'llm' | 'classique', profil, memoire }`.
+  rend `{ texte, source: 'llm' | 'local' | 'bibliotheque' | 'classique', profil, memoire }`.
 
 ## Ce qui n'a pas pu être prouvé ici
 
-Le téléchargement réel du modèle (~483 Mo) et la génération WebGPU
-n'ont pas été exécutés dans cet environnement (pas de navigateur/GPU) :
-la chaîne, l'annulation, le délai qui termine le worker, le cadrage,
-la mémoire, l'isolation et le repli sont prouvés par tests unitaires
-avec chargeur injecté ; la fluidité réelle et la qualité française du
-Qwen 0,5B cadré restent à vérifier sur la machine de Patrik.
+Aucun appel réel à Pollinations n'est fait en CI : le service est
+simulé dans les tests (succès, 402 + Retry-After, compteur du jour,
+attente annulable, échec réseau). La qualité française réelle et le
+respect des limites depuis l'IP de Patrik restent à confirmer sur
+sa machine.

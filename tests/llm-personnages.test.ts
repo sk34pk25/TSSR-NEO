@@ -1,12 +1,14 @@
 /**
- * Lot D — LLM des personnages : cadrage, mémoire isolée, chaîne de
- * tentatives réelle (petit Qwen 0,5B WebGPU → WASM → classique), voix, micro.
- * Aucun vrai modèle n'est téléchargé ici : le chargeur est injecté.
+ * Lot D — dialogue des personnages : cadrage, mémoire isolée, service
+ * distant gratuit Pollinations simulé (jamais d'appel réel), bibliothèque
+ * locale du cours, replis, voix, micro.
  */
 import {
   construireMessages,
-  nettoyerQuestion,
+  construireMessagesLocaux,
+  estCharabia,
   nettoyerReponse,
+  nettoyerQuestion,
   promptSysteme,
   reponseClassique,
 } from '../apps/web/src/llm/cadrage.ts';
@@ -18,11 +20,24 @@ import {
   type StockageMemoire,
 } from '../apps/web/src/llm/memoire.ts';
 import {
+  chercherDansBibliotheque,
+  enregistrerEntreesCours,
+  viderBibliotheque,
+} from '../apps/web/src/llm/bibliotheque.ts';
+import {
+  INTERVALLE_MIN_MS,
+  LIMITE_JOUR,
+  LimiteLlm,
   MoteurLlmPartage,
-  TENTATIVES_MODELE,
-  type ChargeurModele,
-  type TentativeModele,
+  URL_POLLINATIONS,
+  type FetchLlm,
 } from '../apps/web/src/llm/moteur.ts';
+import {
+  MoteurLocalPartage,
+  REGLAGES_GENERATION_LOCALE,
+  TENTATIVES_LOCALES,
+  type ChargeurLocal,
+} from '../apps/web/src/llm/moteur-local.ts';
 import { PROFILS_PERSONNAGES, profilPersonnage } from '../apps/web/src/llm/personnages.ts';
 import { nettoyerTranscription } from '../apps/web/src/llm/reconnaissance.ts';
 import { repondrePersonnage } from '../apps/web/src/llm/service.ts';
@@ -198,131 +213,217 @@ describe('mémoire locale bornée et isolée', () => {
   });
 });
 
-describe('chaîne de tentatives du moteur partagé', () => {
-  it('ordre validé : petit Qwen 0,5B seul, WebGPU puis WASM, aucun 1,5B', () => {
-    expect(TENTATIVES_MODELE.map((t) => [t.modele, t.device])).toEqual([
-      ['onnx-community/Qwen2.5-0.5B-Instruct', 'webgpu'],
-      ['onnx-community/Qwen2.5-0.5B-Instruct', 'wasm'],
-    ]);
-    expect(TENTATIVES_MODELE[0]?.tailleMo).toBe(483);
-    expect(TENTATIVES_MODELE[1]?.tailleMo).toBe(512);
+describe('moteur distant Pollinations (simulé, aucun appel réel)', () => {
+  function reponseSimulee(texte: string, status = 200, retryApres?: string) {
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: (nom: string) => (nom === 'Retry-After' ? (retryApres ?? null) : null) },
+      text: async () => texte,
+    };
+  }
+
+  it('limites du service gratuit : 45 s entre questions, 100 par jour, sans clé', () => {
+    expect(INTERVALLE_MIN_MS).toBe(45_000);
+    expect(LIMITE_JOUR).toBe(100);
+    expect(URL_POLLINATIONS).toBe('https://text.pollinations.ai/');
   });
 
-  it('tente réellement chaque modèle avant de renoncer', async () => {
-    const essayees: string[] = [];
-    const chargeur: ChargeurModele = async (tentative: TentativeModele) => {
-      essayees.push(tentative.libelle);
-      if (tentative.device === 'webgpu') throw new Error('WebGPU indisponible');
-      return async () => 'Réponse WASM.';
+  it('envoie les messages cadrés en POST sans clé et compte la réponse', async () => {
+    const appels: { url: string; body: string }[] = [];
+    const fetchLlm: FetchLlm = async (url, init) => {
+      appels.push({ url, body: init.body });
+      return reponseSimulee('Bonjour, je vous écoute.');
     };
-    const moteur = new MoteurLlmPartage(chargeur);
-    const texte = await moteur.generer([{ role: 'user', content: 'Bonjour' }]);
-    expect(texte).toBe('Réponse WASM.');
-    expect(essayees).toEqual(['Qwen2.5 0,5B · WebGPU', 'Qwen2.5 0,5B · CPU (WASM)']);
-    expect(moteur.etat.etat).toBe('pret');
-  });
-
-  it('un échec de génération dégrade aussi vers le modèle suivant', async () => {
-    const chargeur: ChargeurModele = async (tentative) => async () => {
-      if (tentative.device === 'webgpu') throw new Error('mémoire GPU');
-      return 'Réponse du 0,5B.';
-    };
-    const moteur = new MoteurLlmPartage(chargeur);
-    await expect(moteur.generer([{ role: 'user', content: 'Salut' }])).resolves.toBe(
-      'Réponse du 0,5B.',
+    const stockage = stockageMemoire();
+    const moteur = new MoteurLlmPartage({ fetchLlm, stockage, intervalleMinMs: 0 });
+    await expect(moteur.generer([{ role: 'user', content: 'Bonjour' }])).resolves.toBe(
+      'Bonjour, je vous écoute.',
     );
-  });
-
-  it('ne renonce qu’après échec de toutes les tentatives, état repli', async () => {
-    let appels = 0;
-    const chargeur: ChargeurModele = async () => {
-      appels += 1;
-      throw new Error('hors ligne');
-    };
-    const moteur = new MoteurLlmPartage(chargeur);
-    await expect(moteur.generer([{ role: 'user', content: 'Salut' }])).rejects.toThrow(
-      /2 tentatives/,
-    );
-    expect(appels).toBe(2);
-    expect(moteur.etat.etat).toBe('repli');
-    expect(moteur.etat.dernierEchec).toContain('hors ligne');
-  });
-
-  it('sérialise les générations sur le modèle partagé', async () => {
-    let enCours = 0;
-    let maxEnCours = 0;
-    const chargeur: ChargeurModele = async () => async () => {
-      enCours += 1;
-      maxEnCours = Math.max(maxEnCours, enCours);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      enCours -= 1;
-      return 'ok';
-    };
-    const moteur = new MoteurLlmPartage(chargeur);
-    await Promise.all([
-      moteur.generer([{ role: 'user', content: 'a' }]),
-      moteur.generer([{ role: 'user', content: 'b' }]),
-      moteur.generer([{ role: 'user', content: 'c' }]),
-    ]);
-    expect(maxEnCours).toBe(1);
-  });
-
-  it('annuler pendant le chargement termine le worker et revient au repos', async () => {
-    let annulations = 0;
-    const chargeur: ChargeurModele = (_tentative, _progression, enregistrerAnnulation) =>
-      new Promise(() => {
-        enregistrerAnnulation?.(() => {
-          annulations += 1;
-        });
-      });
-    const moteur = new MoteurLlmPartage(chargeur);
-    const chargement = moteur.precharger();
-    moteur.annuler();
-    await expect(chargement).resolves.toBe(false);
-    expect(annulations).toBe(1);
+    expect(appels[0]?.url).toBe(URL_POLLINATIONS);
+    expect(appels[0]?.body).toContain('Bonjour');
+    expect(appels[0]?.body).not.toMatch(/api[_-]?key|authorization/i);
+    expect(moteur.restantesAujourdhui()).toBe(99);
     expect(moteur.etat.etat).toBe('repos');
   });
 
-  it('un délai de chargement dépassé termine le worker avant de dégrader', async () => {
-    const annulees: string[] = [];
-    const chargeur: ChargeurModele = (tentative, _progression, enregistrerAnnulation) => {
-      if (tentative.device === 'wasm') return Promise.resolve(async () => 'Réponse WASM.');
-      return new Promise(() => {
-        enregistrerAnnulation?.(() => annulees.push(tentative.libelle));
-      });
-    };
-    const tentatives = TENTATIVES_MODELE.map((t) => ({ ...t, timeoutChargementMs: 20 }));
-    const moteur = new MoteurLlmPartage(chargeur, tentatives);
-    await expect(moteur.generer([{ role: 'user', content: 'Bonjour' }])).resolves.toBe(
-      'Réponse WASM.',
-    );
-    expect(annulees).toEqual(['Qwen2.5 0,5B · WebGPU']);
+  it('attend le créneau de 45 s avec compte à rebours, annulable', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchLlm: FetchLlm = async () => reponseSimulee('ok');
+      const moteur = new MoteurLlmPartage({ fetchLlm, stockage: stockageMemoire() });
+      await moteur.generer([{ role: 'user', content: 'a' }]);
+      const seconde = moteur.generer([{ role: 'user', content: 'b' }]);
+      const rejet = expect(seconde).rejects.toThrow(/annulée/i);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(moteur.etat.etat).toBe('attente');
+      expect(moteur.etat.attenteSecondes).toBeGreaterThan(40);
+      moteur.annuler();
+      await rejet;
+      expect(moteur.etat.etat).toBe('repos');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it('un échec complet ne plante rien : repli classique via le service', async () => {
-    const stockage = stockageMemoire();
-    const chargeur: ChargeurModele = async () => {
-      throw new Error('worker tué (mémoire)');
-    };
-    const moteur = new MoteurLlmPartage(chargeur);
-    const reponse = await repondrePersonnage(camille, 'Depuis quand exactement ?', {
-      moteur,
-      stockage,
+  it('402 avec Retry-After : limite honnête, pas de plantage', async () => {
+    const fetchLlm: FetchLlm = async () => reponseSimulee('limite', 402, '30');
+    const moteur = new MoteurLlmPartage({
+      fetchLlm,
+      stockage: stockageMemoire(),
+      intervalleMinMs: 0,
     });
-    expect(reponse.source).toBe('classique');
+    await expect(moteur.generer([{ role: 'user', content: 'a' }])).rejects.toBeInstanceOf(
+      LimiteLlm,
+    );
+    expect(moteur.etat.etat).toBe('limite');
+    expect(moteur.etat.attenteSecondes).toBe(30);
+  });
+
+  it('compteur du jour épuisé : aucun appel, limite immédiate', async () => {
+    let appels = 0;
+    const fetchLlm: FetchLlm = async () => {
+      appels += 1;
+      return reponseSimulee('ok');
+    };
+    const moteur = new MoteurLlmPartage({
+      fetchLlm,
+      stockage: stockageMemoire(),
+      intervalleMinMs: 0,
+      limiteJour: 1,
+    });
+    await moteur.generer([{ role: 'user', content: 'a' }]);
+    await expect(moteur.generer([{ role: 'user', content: 'b' }])).rejects.toBeInstanceOf(
+      LimiteLlm,
+    );
+    expect(appels).toBe(1);
+  });
+
+  it('échec réseau : état repli, erreur propre', async () => {
+    const fetchLlm: FetchLlm = async () => {
+      throw new Error('réseau coupé');
+    };
+    const moteur = new MoteurLlmPartage({
+      fetchLlm,
+      stockage: stockageMemoire(),
+      intervalleMinMs: 0,
+    });
+    await expect(moteur.generer([{ role: 'user', content: 'a' }])).rejects.toThrow(/réseau/);
     expect(moteur.etat.etat).toBe('repli');
   });
 });
 
+describe('bibliothèque locale du cours', () => {
+  beforeEach(() => {
+    viderBibliotheque();
+    enregistrerEntreesCours([
+      {
+        id: 'kb-dhcp',
+        titre: 'DHCP : attribution automatique des adresses',
+        resume: 'Le DHCP attribue adresse IP, masque, passerelle et DNS aux postes.',
+        texte: 'Séquence DORA : Discover, Offer, Request, Ack. Port UDP 67 et 68.',
+        module: 'Labo de formation',
+      },
+      {
+        id: 'kb-vlan',
+        titre: 'VLAN : segmenter un réseau local',
+        resume: 'Un VLAN crée plusieurs réseaux logiques sur un même commutateur.',
+        texte: 'Port accès non tagué, port trunk tagué.',
+        module: 'Labo de formation',
+      },
+    ]);
+  });
+  afterEach(() => viderBibliotheque());
+
+  it('retrouve la bonne entrée, ignore les questions hors cours', () => {
+    expect(chercherDansBibliotheque('Comment le DHCP attribue une adresse ?')?.entree.id).toBe(
+      'kb-dhcp',
+    );
+    expect(chercherDansBibliotheque('Quel temps fait-il demain ?')).toBeUndefined();
+  });
+
+  it('question de cours couverte : réponse locale sans appel distant', async () => {
+    let appels = 0;
+    const fetchLlm: FetchLlm = async () => {
+      appels += 1;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        text: async () => 'distant',
+      };
+    };
+    const moteur = new MoteurLlmPartage({
+      fetchLlm,
+      stockage: stockageMemoire(),
+      intervalleMinMs: 0,
+    });
+    const reponse = await repondrePersonnage(
+      camille,
+      'Comment le DHCP attribue une adresse IP ?',
+      { moteur, stockage: stockageMemoire() },
+    );
+    expect(reponse.source).toBe('bibliotheque');
+    expect(reponse.texte).toContain('DHCP attribue');
+    expect(appels).toBe(0);
+  });
+
+  it('limite distante atteinte : repli bibliothèque puis classique', async () => {
+    const fetchLlm: FetchLlm = async () => ({
+      ok: false,
+      status: 402,
+      headers: { get: () => '45' },
+      text: async () => 'limite',
+    });
+    const moteur = new MoteurLlmPartage({
+      fetchLlm,
+      stockage: stockageMemoire(),
+      intervalleMinMs: 0,
+    });
+    const chargeurEchoue: ChargeurLocal = async () => {
+      throw new Error('local indisponible');
+    };
+    const moteurLocal = new MoteurLocalPartage(chargeurEchoue);
+    const cours = await repondrePersonnage(camille, 'C’est quoi un VLAN ?', {
+      moteur,
+      moteurLocal,
+      stockage: stockageMemoire(),
+    });
+    expect(cours.source).toBe('bibliotheque');
+    // Nouveau moteur : le précédent attend son créneau de 45 s après le 402.
+    const moteur2 = new MoteurLlmPartage({
+      fetchLlm,
+      stockage: stockageMemoire(),
+      intervalleMinMs: 0,
+    });
+    const classique = await repondrePersonnage(camille, 'Depuis quand exactement ?', {
+      moteur: moteur2,
+      moteurLocal,
+      stockage: stockageMemoire(),
+    });
+    expect(classique.source).toBe('classique');
+    expect(classique.texte).toContain('huit heures');
+  });
+});
+
 describe('service de dialogue et isolation entre personnages', () => {
-  it('répond par le modèle, mémorise, et isole strictement les contextes', async () => {
+  beforeEach(() => viderBibliotheque());
+  afterEach(() => viderBibliotheque());
+
+  it('répond par le service distant, mémorise, et isole strictement les contextes', async () => {
     const stockage = stockageMemoire();
     const contextes: string[] = [];
-    const chargeur: ChargeurModele = async () => async (messages) => {
-      contextes.push(messages.map((m) => `${m.role}:${m.content}`).join('\n'));
-      return 'Je note, merci.';
+    const fetchLlm: FetchLlm = async (_url, init) => {
+      const corps = JSON.parse(init.body) as { messages: { role: string; content: string }[] };
+      contextes.push(corps.messages.map((m) => `${m.role}:${m.content}`).join('\n'));
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        text: async () => 'Je note, merci.',
+      };
     };
-    const moteur = new MoteurLlmPartage(chargeur);
+    const moteur = new MoteurLlmPartage({ fetchLlm, stockage, intervalleMinMs: 0 });
 
     const secret = 'MOT-DE-PASSE-TEMOIN-CAMILLE-42';
     const r1 = await repondrePersonnage(camille, `Mon secret est ${secret}`, {
@@ -331,7 +432,6 @@ describe('service de dialogue et isolation entre personnages', () => {
     });
     expect(r1.source).toBe('llm');
 
-    // Léa ne doit recevoir ni le secret, ni l'âme de Camille.
     const r2 = await repondrePersonnage(lea, 'Que vous a dit Camille ?', {
       moteur,
       stockage,
@@ -343,30 +443,13 @@ describe('service de dialogue et isolation entre personnages', () => {
     expect(contexteLea).not.toContain('Tu es Camille Renard');
     expect(contexteLea).toContain('Isolation stricte');
 
-    // Et Camille, elle, retrouve sa propre mémoire au tour suivant.
     await repondrePersonnage(camille, 'Vous vous souvenez ?', { moteur, stockage });
     expect(contextes[2]).toContain(secret);
     expect(contextes[2]).toContain('Tu es Camille Renard');
 
-    // Les mémoires persistées restent séparées par clé.
     expect(new MemoirePersonnage('npc-lea', stockage).lire()).toHaveLength(1);
     expect(new MemoirePersonnage('npc-camille', stockage).lire()).toHaveLength(2);
     expect(JSON.stringify(new MemoirePersonnage('npc-lea', stockage).lire())).not.toContain(secret);
-  });
-
-  it('bascule sur le dialogue classique seulement après échec réel complet', async () => {
-    const stockage = stockageMemoire();
-    const chargeur: ChargeurModele = async () => {
-      throw new Error('CDN injoignable');
-    };
-    const moteur = new MoteurLlmPartage(chargeur);
-    const reponse = await repondrePersonnage(camille, 'Depuis quand exactement ?', {
-      moteur,
-      stockage,
-    });
-    expect(reponse.source).toBe('classique');
-    expect(reponse.texte).toContain('huit heures');
-    expect(reponse.memoire[0]?.source).toBe('classique');
   });
 
   it('les messages ne contiennent que la mémoire du personnage', () => {
@@ -402,5 +485,94 @@ describe('voix et micro', () => {
 
   it('nettoie une transcription', () => {
     expect(nettoyerTranscription('  depuis   quand\nça dure ? ')).toBe('depuis quand ça dure ?');
+  });
+});
+
+
+describe('garde-fous anti-charabia et hors-sujet', () => {
+  beforeEach(() => viderBibliotheque());
+  afterEach(() => viderBibliotheque());
+
+  it('réglages locaux : Qwen3-0,6B optimisé, température basse, réflexion coupée', () => {
+    expect(TENTATIVES_LOCALES.map((t) => [t.modele, t.tailleMo])).toEqual([
+      ['onnx-community/Qwen3-0.6B-ONNX-OPT', 355],
+      ['onnx-community/Qwen3-0.6B-ONNX-OPT', 403],
+    ]);
+    expect(REGLAGES_GENERATION_LOCALE.temperature).toBeLessThanOrEqual(0.3);
+    const profil = profilPersonnage('npc-camille') as NonNullable<
+      ReturnType<typeof profilPersonnage>
+    >;
+    const messages = construireMessagesLocaux(profil, [], 'Bonjour');
+    expect(messages[0]?.content).toContain('/no_think');
+    // Exemples de bonnes réponses, dont la redirection hors sujet.
+    expect(messages.some((m) => m.role === 'assistant' && m.content === profil.redirection)).toBe(
+      true,
+    );
+    expect(messages[0]?.content.length).toBeLessThan(promptSysteme(profil).length);
+  });
+
+  it('détecte le charabia : boucles, mots sans voyelle, non-français', () => {
+    expect(estCharabia('le le le le le le le le le le')).toBe(true);
+    expect(estCharabia('xqzwkj plmnbvc xzqwkj plmnbvc xzqwkj')).toBe(true);
+    expect(estCharabia('The quick brown fox jumps over the lazy dog again today')).toBe(true);
+    expect(estCharabia('Bonjour, je suis Camille et mon poste ne répond plus.')).toBe(false);
+    expect(estCharabia('<think>je réfléchis</think>')).toBe(true);
+  });
+
+  it('nettoyerReponse retire la réflexion et rejette le charabia', () => {
+    const profil = profilPersonnage('npc-camille') as NonNullable<
+      ReturnType<typeof profilPersonnage>
+    >;
+    expect(
+      nettoyerReponse('<think>raisonnement interne</think>Bonjour, je vous écoute.', profil),
+    ).toBe('Bonjour, je vous écoute.');
+    expect(nettoyerReponse('xqzwkj plmnbvc xzqwkj plmnbvc', profil)).toBeNull();
+  });
+
+  it('charabia distant = repli local réglé, jamais affiché', async () => {
+    const fetchLlm: FetchLlm = async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => 'xqzwkj plmnbvc xzqwkj plmnbvc xzqwkj',
+    });
+    const moteur = new MoteurLlmPartage({
+      fetchLlm,
+      stockage: stockageMemoire(),
+      intervalleMinMs: 0,
+    });
+    const chargeur: ChargeurLocal = async () => async () =>
+      'Bonjour, je suis Camille, mon poste est sans réseau depuis ce matin.';
+    const moteurLocal = new MoteurLocalPartage(chargeur);
+    const reponse = await repondrePersonnage(camille, 'Bonjour, que se passe-t-il ?', {
+      moteur,
+      moteurLocal,
+      stockage: stockageMemoire(),
+    });
+    expect(reponse.source).toBe('local');
+    expect(reponse.texte).toContain('Camille');
+  });
+
+  it('hors sujet : le cadre impose la redirection, distant comme local', async () => {
+    const profil = profilPersonnage('npc-lea') as NonNullable<
+      ReturnType<typeof profilPersonnage>
+    >;
+    expect(promptSysteme(profil)).toContain('rediri');
+    const fetchLlm: FetchLlm = async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => profil.redirection,
+    });
+    const moteur = new MoteurLlmPartage({
+      fetchLlm,
+      stockage: stockageMemoire(),
+      intervalleMinMs: 0,
+    });
+    const reponse = await repondrePersonnage(lea, 'Parle-moi des voitures de sport', {
+      moteur,
+      stockage: stockageMemoire(),
+    });
+    expect(reponse.texte).toBe(profil.redirection);
   });
 });
