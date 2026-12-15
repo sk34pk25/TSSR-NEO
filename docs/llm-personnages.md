@@ -65,3 +65,6 @@ Chrome, Edge, Firefox et Safari avec repli propre partout.
 Sonde réelle avant téléchargement : adaptateur WebGPU matériel +
 extension `shader-f16` exigés pour q4f16, sinon WASM direct sans
 télécharger le modèle WebGPU pour rien.
+
+Publication du 2026-12-15 : micro et modèle distant retirés,
+Qwen3 local seul, voix des personnages conservées, contexte borné.
