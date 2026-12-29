@@ -422,3 +422,36 @@ avoir vu l image, le nom et la raison. Aucun contrat de simulation ne change.
 
 Aucun autre objet du campus n est modifie. La verification complete du budget et du rendu
 reste celle de la CI de la branche.
+
+---
+
+## Mise a jour du 30 decembre 2026 (nuit) — chaise de travail en cuir brun validée
+
+Branche `feat/chaise-cuir-validee`. L utilisateur a validé Dining Chair 02 apres image,
+quantites, dimensions et raison. Aucun contrat de simulation ne change.
+
+| Sujet | Changement | Repere |
+| ----- | ---------- | ------ |
+| Modele | Dining Chair 02, James Ray Cock, Poly Haven, CC0 1.0 : cuir brun matelasse, dossier haut, pietement bois fonce, 43,4 x 57,6 x 97,3 cm, 22 013 triangles | `assets/3d/furniture/chaise-cuir-brun.glb` |
+| Optimisation | GLB binaire quantifie KHR_mesh_quantization, normales et UV normalisees, trois textures 512 px JPEG ; 439 964 octets, sous le plafond de 480 Kio par meuble | registre, tests CI |
+| Campus | l identifiant `chaise` pointe vers le nouveau GLB ; volumes passés a 0,434 x 0,973 x 0,576 m dans NEO Knowledge (3 poses), la salle reseau (1 pose a l etabli) et NEO Lab Builder (2 poses), soit 6 poses | `core/rendering/src/campus.ts`, `asset-registry.ts` |
+| Ancien modele | SchoolChair_01 bleu, Ethan Place, Poly Haven, n est plus servi ; le fichier reste archive dans le depot | `asset-registry.ts` |
+| Licence | CC0 1.0, auteur, dimensions et nombre de triangles verifies sur l API Poly Haven ; credit dans `asset.copyright` et `THIRD_PARTY_NOTICES.md` | registre, notices |
+
+La verification complete du budget et du rendu reste celle de la CI de la branche.
+
+---
+
+## Mise a jour du 30 decembre 2026 (nuit) — bureau en noyer validé et budget objets 3D ajusté
+
+Branche `feat/chaise-cuir-validee`, qui porte aussi le bureau approuve separement.
+
+| Sujet | Changement | Repere |
+| ----- | ---------- | ------ |
+| Modele | Wooden Office Desk, Mint Modeler (Mint), CC0 1.0 : plateau noyer, pietement acier noir, caisson trois tiroirs, 191 x 95,3 x 89,6 cm, 19 078 triangles ; genere par Mint Modeler et publie sous CC0, credit conserve | `assets/3d/furniture/bureau-noyer-mint.glb` |
+| Optimisation | GLB binaire quantifie KHR_mesh_quantization, textures 512 px JPEG extraites du GLB source puis reduites ; 386 752 octets, sous le plafond de 480 Kio par meuble | registre, tests CI |
+| Campus | l identifiant `table-labo` pointe vers le bureau ; les deux tables de lecture de NEO Knowledge gardent le meme identifiant et passent au format 1,91 x 0,896 x 0,953 m ; SchoolDesk_01 n est plus servi | `asset-registry.ts`, `campus.ts` |
+| Nettoyage | `etagere-ouverte` (bibliotheque.gltf, Shelf_01) etait declare mais place dans aucune salle : declaration retiree, fichier conserve en archive, gain mesure 128,8 Ko gzip ; aucun objet visible n est retire | `asset-registry.ts` |
+| Budget | le cumul des deux ajouts valides depasse le plafond precedent de 130 Ko gzip malgre le nettoyage ; enveloppe Objets 3D portee de 3 600 a 3 800 Ko gzip et total servi de 13 700 a 13 900 Ko, autres enveloppes inchangees ; mesure CI attendue sous 3 800 et total reel autour de 10,3 Mo, tres sous l enveloppe | `scripts/check-budgets.mjs`, `docs/postes-linux.md` |
+
+Le detail des mesures finales et la publication restent attestes par la CI de la branche puis de main.

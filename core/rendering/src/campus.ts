@@ -1376,11 +1376,11 @@ function amenagement(zone: CampusZone): Piece {
           `${zone.id}-lecture`,
           'table-labo',
           [
-            { position: [cx - 1.95, 0, cz + versCouloir * 0.4], yaw: Math.PI / 2 },
+            { position: [cx - 2.05, 0, cz + versCouloir * 0.4], yaw: Math.PI / 2 },
             { position: [cx - 0.85, 0, cz + versCouloir * 0.4], yaw: Math.PI / 2 },
           ],
-          { kind: 'box', size: [0.71, 0.883, 0.55] },
-          MATERIALS.boisClair,
+          { kind: 'box', size: [1.91, 0.896, 0.953] },
+          MATERIALS.boisFonce,
         ),
         objet(
           `${zone.id}-chaise`,
@@ -1388,7 +1388,7 @@ function amenagement(zone: CampusZone): Piece {
           varier(
             [
               {
-                position: [cx - 1.95, 0, cz + versCouloir * 1.35],
+                position: [cx - 2.05, 0, cz + versCouloir * 1.35],
                 yaw: zone.doorSide === 'south' ? Math.PI : 0,
               },
               {
@@ -1396,27 +1396,27 @@ function amenagement(zone: CampusZone): Piece {
                 yaw: zone.doorSide === 'south' ? Math.PI : 0,
               },
               {
-                position: [cx - 1.25, 0, cz - versCouloir * 0.65],
+                position: [cx - 0.85, 0, cz - versCouloir * 0.65],
                 yaw: zone.doorSide === 'south' ? 0 : Math.PI,
               },
             ],
             rng,
             { decalage: 0.05, rotation: 0.15 },
           ),
-          { kind: 'box', size: [0.57, 1.006, 0.68] },
+          { kind: 'box', size: [0.434, 0.973, 0.576] },
           MATERIALS.tissuSiege,
           { sansCollider: true },
         ),
         objet(
           `${zone.id}-lampe-lecture`,
           'lampe-bureau',
-          [{ position: [cx - 2.3, 0.89, cz + versCouloir * 0.15], yaw: 0.6, echelle: 0.58 }],
+          [{ position: [cx - 2.3, 0.899, cz + versCouloir * 0.15], yaw: 0.6, echelle: 0.58 }],
           { kind: 'box', size: [0.2, 0.52, 0.4] },
           MATERIALS.afficheOrange,
         ),
         accessoires(zone.id, rng, [
-          [cx - 1.7, 0.89, cz + versCouloir * 0.55],
-          [cx - 0.3, 0.89, cz + versCouloir * 0.3],
+          [cx - 1.7, 0.899, cz + versCouloir * 0.55],
+          [cx - 0.55, 0.899, cz + versCouloir * 0.3],
         ]),
         plantes([[droite - 0.55, 0, cz + versCouloir * 3.95]]),
       );
@@ -1586,7 +1586,7 @@ function amenagement(zone: CampusZone): Piece {
             rng,
             { decalage: 0.05, rotation: 0.12 },
           ),
-          { kind: 'box', size: [0.57, 1.006, 0.68] },
+          { kind: 'box', size: [0.434, 0.973, 0.576] },
           MATERIALS.tissuSiege,
           { sansCollider: true },
         ),
@@ -1806,7 +1806,7 @@ function amenagement(zone: CampusZone): Piece {
             rng,
             { decalage: 0.05, rotation: 0.12 },
           ),
-          { kind: 'box', size: [0.57, 1.006, 0.68] },
+          { kind: 'box', size: [0.434, 0.973, 0.576] },
           MATERIALS.tissuSiege,
           { sansCollider: true },
         ),

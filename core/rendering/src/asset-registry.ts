@@ -182,7 +182,6 @@ export const ASSETS: readonly AssetSpec[] = [
   realiste('plante-pot', 'plante-pot.gltf', 0.84, polyHaven('Rico Cilliers', 'potted_plant_02')),
 
   // ------------------------------------------------------- rangements
-  realiste('etagere-ouverte', 'bibliotheque.gltf', 2.08, polyHaven('Gabriel Radic', 'Shelf_01')),
   realiste('etagere-large', 'etagere-metal.gltf', 2.14, polyHaven('James Ray Cock', 'steel_frame_shelves_01')),
   realiste('armoire-tiroirs', 'armoire-tiroirs.gltf', 1.881, polyHaven('Ulan Cabanilla', 'drawer_cabinet')),
   // Validee par l utilisateur le 29 decembre 2026 pour la salle reseau.
@@ -196,8 +195,20 @@ export const ASSETS: readonly AssetSpec[] = [
   realiste('routeur', 'routeur.gltf', 0.174, polyPizza('J-Toastie', '6UHtXKKQJy'), 'hardware'),
 
   // ------------------------------------------------------------ labos
-  realiste('chaise', 'chaise-labo.gltf', 1.006, polyHaven('Ethan Place', 'SchoolChair_01')),
-  realiste('table-labo', 'table-labo.gltf', 0.883, polyHaven('Ethan Place', 'SchoolDesk_01')),
+  // Remplacee sur ses trois emplacements (NEO Knowledge, salle reseau, Lab Builder)
+  // apres validation individuelle du 29 decembre 2026 : Dining Chair 02, cuir brun
+  // et bois fonce, Poly Haven CC0. L ancien SchoolChair_01 n est plus servi.
+  realiste('chaise', 'chaise-cuir-brun.glb', 0.973, polyHaven('James Ray Cock', 'dining_chair_02')),
+  // Validee par l utilisateur le 30 decembre 2026 pour les deux tables de lecture
+  // de NEO Knowledge : bureau en noyer et acier noir, Mint Modeler, CC0 1.0.
+  // L ancien SchoolDesk_01 n est plus servi.
+  realiste('table-labo', 'bureau-noyer-mint.glb', 0.896, {
+    id: 'CC0-1.0',
+    auteur: 'Mint Modeler (Mint)',
+    source: 'https://mint.gg/free-3d-models/wooden-office-desk',
+    modification:
+      'Geometrie quantifiee (KHR_mesh_quantization), textures 512 px en JPEG et poids optimise pour le web',
+  }),
   realiste('tableau-blanc', 'tableau-blanc.gltf', 0.87, polyPizza('Poly by Google', '3H2QAoXoHnC'), 'props'),
 
   // ------------------------------------------------------------ couloir

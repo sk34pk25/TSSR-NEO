@@ -62,8 +62,8 @@ script de budgets (`gzipSync`) :
 Enveloppe de budget retenue : **5800 Ko gzip** (mesure reelle
 ~2500 Ko, soit environ 2,5 Mo telecharges a la premiere ouverture d un
 poste, large marge), ajoutee au total servi
-qui passe de 7900 a 13700 Ko (400 initial + 500 JS paresseux +
-3400 personnages + 3600 objets 3D + 5800 Linux).
+qui passe de 7900 a 13900 Ko (400 initial + 500 JS paresseux +
+3400 personnages + 3800 objets 3D + 5800 Linux).
 
 L image est deja compressee en interne, d ou un gzip presque egal au
 brut : c est elle qui fait l essentiel du telechargement, une seule
@@ -133,7 +133,7 @@ Le dispositif est isole, le retour arriere est mecanique :
    `apps/web/vite.config.ts` ;
 2. supprimer `apps/web/plugins/assets-linux.ts` et `assets/linux/` ;
 3. dans `scripts/check-budgets.mjs`, retirer l enveloppe
-   `lazyLinuxKb` et ramener `shippedTotalKb` de 13700 a 7900 ;
+   `lazyLinuxKb` et ramener `shippedTotalKb` de 13900 a 8100 ;
 4. retirer la section Linux de `THIRD_PARTY_NOTICES.md` et ce
    document ;
 5. cote interface, retirer l ouverture des postes Linux (le reste du
