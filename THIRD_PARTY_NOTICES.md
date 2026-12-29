@@ -84,7 +84,7 @@ modeles). Le registre declare auteur, page et licence pour chacun.
 **Poly Haven, CC0 1.0 (domaine public)** — https://polyhaven.com/models :
 metal_office_desk (Ulan Cabanilla), desk_lamp_arm_01 (Yann Kervran,
 Kuutti Siitonen), potted_plant_02
-(Rico Cilliers), Shelf_01 (Gabriel Radic), steel_frame_shelves_01
+(Rico Cilliers), steel_frame_shelves_01
 (James Ray Cock), drawer_cabinet (Ulan Cabanilla), SchoolDesk_01 (Ethan Place), korean_fire_extinguisher_01 (UM JOORIN),
 wall_clock (PierreB3D), hanging_picture_frame_01 (James Ray Cock),
 painted_wooden_bench (Kirill Sannikov), street_lamp_01 (Josh Dean).
@@ -119,6 +119,13 @@ dining_chair_02 (James Ray Cock) pour la chaise de NEO Knowledge, de la salle re
 et de NEO Lab Builder.
 Les anciens sofa_03, modern_arm_chair_01, modern_coffee_table_01 et SchoolChair_01
 ne sont plus servis.
+
+Bureau de NEO Knowledge, valide le 30 decembre 2026 : Wooden Office Desk,
+Mint Modeler (Mint), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/),
+source https://mint.gg/free-3d-models/wooden-office-desk ; genere par Mint Modeler,
+attribution non requise, credit conserve. Geometrie quantifiee et textures 512 px.
+L ancien SchoolDesk_01 (Ethan Place, Poly Haven) n est plus servi. Shelf_01
+(Gabriel Radic) est retire du registre : il n etait place dans aucune salle.
 
 Petits accessoires sans equivalent libre credible (cartons, livres, machine
 a cafe, radio, enceinte, corbeille, portemanteau, petites plantes) : Kenney Furniture Kit, CC0, conserve.
