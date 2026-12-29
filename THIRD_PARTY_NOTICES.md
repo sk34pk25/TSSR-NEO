@@ -83,8 +83,7 @@ modeles). Le registre declare auteur, page et licence pour chacun.
 
 **Poly Haven, CC0 1.0 (domaine public)** — https://polyhaven.com/models :
 metal_office_desk (Ulan Cabanilla), desk_lamp_arm_01 (Yann Kervran,
-Kuutti Siitonen), sofa_03 (Fran Calvente), modern_arm_chair_01
-(Vibrant Nordic), modern_coffee_table_01 (Amin), potted_plant_02
+Kuutti Siitonen), potted_plant_02
 (Rico Cilliers), Shelf_01 (Gabriel Radic), steel_frame_shelves_01
 (James Ray Cock), drawer_cabinet (Ulan Cabanilla), SchoolChair_01 et
 SchoolDesk_01 (Ethan Place), korean_fire_extinguisher_01 (UM JOORIN),
@@ -105,6 +104,17 @@ attribution obligatoire, modifications indiquees ci-dessus :
 - "Office Printer" by Bruno Oliveira [CC-BY] via Poly Pizza
 - "Flat Screen TV" by Alex Safayan [CC-BY] via Poly Pizza
 - "Server Rack" et "Cable 2" by Jeremy Eyring [CC-BY] via Poly Pizza
+
+**Amazon Berkeley Objects, CC BY 4.0** (https://creativecommons.org/licenses/by/4.0/),
+attribution obligatoire, modifications indiquees dans le registre et le fichier :
+- "Contemporary sofa (light grey)", Amazon Brand - Rivet Alvin, © Amazon.com,
+  source https://amazon-berkeley-objects.s3.amazonaws.com/index.html#B07J2Z2L2W
+  (geometrie quantifiee, textures 512 px en JPEG) — canape de l accueil.
+
+Remplacements valides un par un (decembre 2026), Poly Haven CC0 1.0 :
+mid_century_lounge_chair (Kuutti Siitonen) pour le fauteuil lounge de l accueil ;
+coffee_table_round_01 (Ulan Cabanilla) pour la table ronde. Les anciens
+sofa_03, modern_arm_chair_01 et modern_coffee_table_01 ne sont plus servis.
 
 Petits accessoires sans equivalent libre credible (cartons, livres, machine
 a cafe, radio, enceinte, corbeille, portemanteau, petites plantes) : Kenney Furniture Kit, CC0, conserve.
