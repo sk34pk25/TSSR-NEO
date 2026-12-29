@@ -17,7 +17,7 @@ import {
   partiePersonnage,
   textureMicroPeau,
   textureMicroTissu,
-} from '@tssr/rendering';
+} from '../core/rendering/src/apparence-personnages.ts';
 
 /**
  * Apparence naturelle des personnages : peau et vetements mats, textures.
