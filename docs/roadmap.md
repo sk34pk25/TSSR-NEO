@@ -195,6 +195,18 @@ direction artistique dans `docs/art-direction.md`.
 
 ---
 
+## Phase 6 septies — Matiere, enseignes et second oeuvre (29 decembre 2026, livree)
+
+| Jalon | Etat |
+| ----- | ---- |
+| Motifs proceduraux contrastes : dalles, plafond, parquet, bois, moquette, tissu, metal, exterieur, grain | fait |
+| Motif beton pour les parois des locaux techniques | fait |
+| Nom des salles imprime sur les panneaux de porte | fait |
+| Grilles de soufflage, detecteurs de fumee, interrupteurs et prises murales | fait |
+| Personnages plus detailles, evitement entre personnages | **non fait** (inchange) |
+
+---
+
 ## Phase 7 — Contenu et outillage pedagogique
 
 Modules de cours supplementaires, editeur de laboratoire complet, journee de travail simulee,
