@@ -5,6 +5,14 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { assetById, type AssetSpec } from './asset-registry.ts';
+import {
+  boucheQuiParle,
+  clignement,
+  regardAuRepos,
+  regardVise,
+  respiration,
+  sourire,
+} from './vivacite.ts';
 import { degradeProfile, type QualityProfile } from './capabilities.ts';
 import { horizonFromBackground, skyGradient } from './sky.ts';
 import {
@@ -1141,6 +1149,38 @@ export function nombreExemplairesAutorises(
   return anime ? Math.min(total, clonesRestants) : total;
 }
 
+/**
+ * Etat d un modele pilote apres coup : personnage anime, siege occupe,
+ * element mobile. Les champs de vie (regard, visage) ne servent qu aux
+ * personnages ; les autres pilotables les laissent a leurs valeurs neutres.
+ */
+interface PiloteModele {
+  conteneur: THREE.Object3D;
+  mixeur: THREE.AnimationMixer | undefined;
+  clips: THREE.AnimationClip[];
+  actionCourante: THREE.AnimationAction | undefined;
+  animation: string | undefined;
+  tache: string | undefined;
+  os: Map<string, THREE.Object3D>;
+  phase: number;
+  /** Regard lisse, en radians, ajoute a la nuque et a la tete apres les clips. */
+  regard: { yaw: number; pitch: number };
+  /** Maillages du visage a cibles morphologiques : paupieres, machoire, sourire. */
+  visage: THREE.Mesh[];
+  /**
+   * Decalage vertical a reappliquer a chaque deplacement, uniquement
+   * pour les modeles `pilotable` (sieges occupes) : leur position
+   * runtime est le centre de la primitive (y = 0,575 pour un siege de
+   * 1,15 m), et l offset de -0,575 ramene le modele au sol. Sans lui,
+   * `deplacerModele` levait le siege de 0,575 m des la premiere image
+   * et la personne assise se retrouvait encastree dedans (refonte v4,
+   * lot C). Les personnages animes non pilotables gardent 0 : leur
+   * position runtime est deja au sol et l offset de pose a deja ete
+   * applique, le reappliquer les enfoncerait.
+   */
+  offsetY: number;
+}
+
 export class ThreeRenderer implements Renderer3D {
   private renderer: THREE.WebGLRenderer | undefined;
   private canvas: HTMLCanvasElement | undefined;
@@ -1171,31 +1211,7 @@ export class ThreeRenderer implements Renderer3D {
   /** Mixeurs d animation actifs, avances a chaque image. */
   private readonly mixeurs: THREE.AnimationMixer[] = [];
   /** Modeles pilotables apres coup : personnages, portes, elements mobiles. */
-  private readonly pilotes = new Map<
-    string,
-    {
-      conteneur: THREE.Object3D;
-      mixeur: THREE.AnimationMixer | undefined;
-      clips: THREE.AnimationClip[];
-      actionCourante: THREE.AnimationAction | undefined;
-      animation: string | undefined;
-      tache: string | undefined;
-      os: Map<string, THREE.Object3D>;
-      phase: number;
-      /**
-       * Decalage vertical a reappliquer a chaque deplacement, uniquement
-       * pour les modeles `pilotable` (sieges occupes) : leur position
-       * runtime est le centre de la primitive (y = 0,575 pour un siege de
-       * 1,15 m), et l offset de -0,575 ramene le modele au sol. Sans lui,
-       * `deplacerModele` levait le siege de 0,575 m des la premiere image
-       * et la personne assise se retrouvait encastree dedans (refonte v4,
-       * lot C). Les personnages animes non pilotables gardent 0 : leur
-       * position runtime est deja au sol et l offset de pose a deja ete
-       * applique, le reappliquer les enfoncerait.
-       */
-      offsetY: number;
-    }
-  >();
+  private readonly pilotes = new Map<string, PiloteModele>();
   private readonly horloge = new THREE.Clock();
   /** Cubes unitaires adoucis par nombre de segments (1 performance, 2 sinon). */
   private readonly cubesAdoucis = new Map<number, THREE.BufferGeometry>();
@@ -2244,6 +2260,15 @@ export class ThreeRenderer implements Renderer3D {
         if (!clip) continue;
         const mixeur = new THREE.AnimationMixer(enfant);
         const action = mixeur.clipAction(clip);
+        /*
+         * Deux personnes qui commencent leur repos sur la meme image et au
+         * meme tempo se lisent comme des clones. Le decalage de depart et
+         * l ecart de tempo, tires de l identifiant du personnage, cassent
+         * cette synchronisation sans jamais depasser 6 % de vitesse.
+         */
+        const graine = [...node.id].reduce((acc, c) => acc + c.charCodeAt(0), 0);
+        action.time = clip.duration * ((graine % 17) / 17);
+        action.timeScale = 0.94 + (graine % 9) * 0.015;
         action.play();
         mixeur.update(0);
         this.mixeurs.push(mixeur);
@@ -2314,6 +2339,18 @@ export class ThreeRenderer implements Renderer3D {
     if (conteneur && groupe.children.length === 1) {
       const clipCourant =
         ref.animation === undefined ? undefined : (trouverClip(clips, ref.animation) ?? clips[0]);
+      /*
+       * Releves une seule fois : les os du squelette pour les gestes, et les
+       * maillages porteurs de cibles morphologiques pour le visage. Un siege
+       * ou un objet mobile n a ni l un ni l autre, et reste ignore ensuite.
+       */
+      const os = new Map<string, THREE.Object3D>();
+      const visage: THREE.Mesh[] = [];
+      conteneur.traverse((objet) => {
+        if (objet.name.startsWith('Bip01')) os.set(objet.name, objet);
+        const maillage = objet as THREE.Mesh;
+        if (maillage.isMesh && maillage.morphTargetDictionary) visage.push(maillage);
+      });
       this.pilotes.set(node.id, {
         conteneur,
         mixeur: mixeurPilote,
@@ -2324,10 +2361,12 @@ export class ThreeRenderer implements Renderer3D {
           mixeurPilote && clipCourant ? mixeurPilote.clipAction(clipCourant) : undefined,
         animation: ref.animation,
         tache: undefined,
-        os: new Map(),
+        os,
         phase: [...node.id].reduce((acc, c) => acc + c.charCodeAt(0), 0) % 17,
+        regard: { yaw: 0, pitch: 0 },
+        visage,
         // Seuls les pilotables (sieges) reappliquent l offset au
-        // deplacement ; voir le commentaire du champ dans `pilotes`.
+        // deplacement ; voir le commentaire du champ dans `PiloteModele`.
         offsetY: ref.pilotable === true ? (ref.offsetY ?? 0) : 0,
       });
     }
@@ -2639,7 +2678,7 @@ export class ThreeRenderer implements Renderer3D {
       // masque pour eviter un saut d animation.
       const ecoule = Math.min(0.1, this.horloge.getDelta());
       for (const mixeur of this.mixeurs) mixeur.update(ecoule);
-      this.appliquerGestes(now / 1000);
+      this.appliquerGestes(now / 1000, ecoule);
       // Modeles en attente : on re-teste la distance quand la camera bouge.
       /*
        * Culling des lumieres ponctuelles hors de portee : chacune coute
@@ -2830,67 +2869,152 @@ export class ThreeRenderer implements Renderer3D {
   }
 
   /**
-   * Gestes de tache par-dessus les clips : aucun clip taper/brancher
-   * n existe dans les modeles Rocketbox, on anime donc les os des bras,
-   * des mains et de la tete en surcouche, apres la mise a jour des mixeurs
-   * (qui reecrivent les transformations absolues a chaque image).
+   * Gestes de tache et vie du personnage, par-dessus les clips.
+   *
+   * Aucun clip taper/brancher n existe dans les modeles Rocketbox : on anime
+   * donc les os des bras, des mains et de la tete en surcouche, apres la
+   * mise a jour des mixeurs (qui reecrivent les transformations absolues a
+   * chaque image). La vivacite (regard, paupieres, bouche, souffle) suit la
+   * meme regle et s applique a tous les personnages, meme immobiles : un
+   * personnage en train de marcher cligne et respire aussi.
    */
-  private appliquerGestes(temps: number): void {
+  private appliquerGestes(temps: number, ecoule: number): void {
     for (const pilote of this.pilotes.values()) {
-      if (pilote.tache === undefined || pilote.tache === 'se-deplacer') continue;
-      if (pilote.os.size === 0) {
-        pilote.conteneur.traverse((objet) => {
-          if (objet.name.startsWith('Bip01')) pilote.os.set(objet.name, objet);
-        });
-      }
+      // Un siege ou un objet mobile n a pas de squelette Bip01 : rien a faire.
+      if (pilote.os.size === 0) continue;
       const os = (nom: string) => pilote.os.get(`Bip01 ${nom}`);
       const t = temps + pilote.phase;
-      const avantBrasG = os('L Forearm');
-      const avantBrasD = os('R Forearm');
-      const mainG = os('L Hand');
-      const mainD = os('R Hand');
-      const brasD = os('R UpperArm');
       const tete = os('Head');
-      switch (pilote.tache) {
-        case 'taper':
-          // Frappe clavier : avant-bras alternes, mains actives, tete penchee.
-          if (avantBrasG) avantBrasG.rotation.x += Math.sin(t * 9.1) * 0.09;
-          if (avantBrasD) avantBrasD.rotation.x += Math.sin(t * 9.1 + Math.PI) * 0.09;
-          if (mainG) mainG.rotation.x += Math.sin(t * 13.7) * 0.12;
-          if (mainD) mainD.rotation.x += Math.sin(t * 13.7 + 1.3) * 0.12;
-          if (tete) tete.rotation.x += 0.16 + Math.sin(t * 0.9) * 0.03;
-          break;
-        case 'brancher':
-          // Bras droit leve vers la baie, gestes courts de branchement.
-          if (brasD) brasD.rotation.z += -0.55 + Math.sin(t * 1.7) * 0.12;
-          if (avantBrasD) avantBrasD.rotation.x += Math.sin(t * 3.4) * 0.18;
-          if (mainD) mainD.rotation.x += Math.sin(t * 5.1) * 0.15;
-          if (tete) tete.rotation.x += 0.08 + Math.sin(t * 0.7) * 0.04;
-          break;
-        case 'verifier-baie':
-          // Balayage du regard le long des equipements, main qui suit.
-          if (tete) tete.rotation.y += Math.sin(t * 0.55) * 0.38;
-          if (brasD) brasD.rotation.z += -0.3 + Math.sin(t * 0.55) * 0.18;
-          if (avantBrasD) avantBrasD.rotation.x += Math.sin(t * 2.2) * 0.1;
-          break;
-        case 'former':
-        case 'superviser':
-        case 'accueillir':
-        case 'discuter':
-          if (tete) {
-            tete.rotation.x += Math.sin(t * 1.9) * 0.05;
-            tete.rotation.y += Math.sin(t * 0.8) * 0.1;
-          }
-          if (avantBrasG) avantBrasG.rotation.x += Math.sin(t * 2.6) * 0.07;
-          if (avantBrasD) avantBrasD.rotation.x += Math.sin(t * 2.6 + 0.9) * 0.07;
-          break;
-        default:
-          // Pause : respiration et regard qui vit.
-          if (tete) {
-            tete.rotation.x += Math.sin(t * 1.1) * 0.03;
-            tete.rotation.y += Math.sin(t * 0.45) * 0.16;
-          }
+      if (pilote.tache !== undefined && pilote.tache !== 'se-deplacer') {
+        const avantBrasG = os('L Forearm');
+        const avantBrasD = os('R Forearm');
+        const mainG = os('L Hand');
+        const mainD = os('R Hand');
+        const brasD = os('R UpperArm');
+        switch (pilote.tache) {
+          case 'taper':
+            // Frappe clavier : avant-bras alternes, mains actives, tete penchee.
+            if (avantBrasG) avantBrasG.rotation.x += Math.sin(t * 9.1) * 0.09;
+            if (avantBrasD) avantBrasD.rotation.x += Math.sin(t * 9.1 + Math.PI) * 0.09;
+            if (mainG) mainG.rotation.x += Math.sin(t * 13.7) * 0.12;
+            if (mainD) mainD.rotation.x += Math.sin(t * 13.7 + 1.3) * 0.12;
+            if (tete) tete.rotation.x += 0.16 + Math.sin(t * 0.9) * 0.03;
+            break;
+          case 'brancher':
+            // Bras droit leve vers la baie, gestes courts de branchement.
+            if (brasD) brasD.rotation.z += -0.55 + Math.sin(t * 1.7) * 0.12;
+            if (avantBrasD) avantBrasD.rotation.x += Math.sin(t * 3.4) * 0.18;
+            if (mainD) mainD.rotation.x += Math.sin(t * 5.1) * 0.15;
+            if (tete) tete.rotation.x += 0.08 + Math.sin(t * 0.7) * 0.04;
+            break;
+          case 'verifier-baie':
+            // Balayage du regard le long des equipements, main qui suit.
+            if (tete) tete.rotation.y += Math.sin(t * 0.55) * 0.38;
+            if (brasD) brasD.rotation.z += -0.3 + Math.sin(t * 0.55) * 0.18;
+            if (avantBrasD) avantBrasD.rotation.x += Math.sin(t * 2.2) * 0.1;
+            break;
+          case 'former':
+          case 'superviser':
+          case 'accueillir':
+          case 'discuter':
+            if (tete) {
+              tete.rotation.x += Math.sin(t * 1.9) * 0.05;
+              tete.rotation.y += Math.sin(t * 0.8) * 0.1;
+            }
+            if (avantBrasG) avantBrasG.rotation.x += Math.sin(t * 2.6) * 0.07;
+            if (avantBrasD) avantBrasD.rotation.x += Math.sin(t * 2.6 + 0.9) * 0.07;
+            break;
+          default:
+            // Pause : respiration et regard qui vit.
+            if (tete) {
+              tete.rotation.x += Math.sin(t * 1.1) * 0.03;
+              tete.rotation.y += Math.sin(t * 0.45) * 0.16;
+            }
+        }
       }
+      this.appliquerVivacite(pilote, t, ecoule, tete);
+    }
+  }
+
+  /**
+   * Couche de vivacite commune a tous les personnages.
+   *
+   * Le regard se pose sur le visiteur quand la personne lui parle, sinon il
+   * derive doucement. Les paupieres se ferment a leur propre rythme, la
+   * machoire suit la parole, la poitrine respire, un leger sourire ne quitte
+   * jamais tout a fait le visage. Rien ici ne depend du hasard global : la
+   * graine du personnage fixe le rythme, donc une capture est reproductible.
+   */
+  private appliquerVivacite(
+    pilote: PiloteModele,
+    t: number,
+    ecoule: number,
+    tete: THREE.Object3D | undefined,
+  ): void {
+    const graine = pilote.phase;
+    const os = (nom: string) => pilote.os.get(`Bip01 ${nom}`);
+
+    // Regard : derive au repos, vise le joueur pendant la conversation.
+    const repos = regardAuRepos(t, graine);
+    let viseYaw = repos.yaw;
+    let visePitch = repos.pitch;
+    if (pilote.tache === 'discuter' && tete) {
+      const position = tete.getWorldPosition(new THREE.Vector3());
+      const vise = regardVise(
+        [position.x, position.y, position.z],
+        pilote.conteneur.rotation.y,
+        [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+      );
+      viseYaw = vise.yaw;
+      visePitch = vise.pitch;
+    }
+    const reactivite = pilote.tache === 'discuter' ? 5 : 1.4;
+    const lissage = ecoule > 0 ? 1 - Math.exp(-ecoule * reactivite) : 0;
+    pilote.regard.yaw += (viseYaw - pilote.regard.yaw) * lissage;
+    pilote.regard.pitch += (visePitch - pilote.regard.pitch) * lissage;
+    // La nuque prend un quart du mouvement : la tete tourne sans se detacher.
+    const cou = os('Neck');
+    if (cou) {
+      cou.rotation.y += pilote.regard.yaw * 0.25;
+      cou.rotation.x += pilote.regard.pitch * 0.25;
+    }
+    if (tete) {
+      tete.rotation.y += pilote.regard.yaw * 0.8;
+      tete.rotation.x += pilote.regard.pitch * 0.8;
+    }
+
+    // Souffle : la poitrine se souleve lentement, jamais en cadence avec un voisin.
+    const souffle = respiration(t, graine);
+    const ventre = os('Spine1');
+    const poitrine = os('Spine2');
+    if (ventre) ventre.rotation.x += souffle.poitrine * 0.6;
+    if (poitrine) poitrine.rotation.x += souffle.poitrine;
+
+    if (pilote.visage.length === 0) return;
+    const ferme = clignement(t, graine);
+    const bouche = pilote.animation === 'talk' ? boucheQuiParle(t, graine) : undefined;
+    const accueil = pilote.tache === 'discuter' || pilote.tache === 'accueillir';
+    const chaleur = Math.min(0.46, sourire(t, graine) + (accueil ? 0.12 : 0));
+    for (const maillage of pilote.visage) {
+      const dictionnaire = maillage.morphTargetDictionary;
+      const influences = maillage.morphTargetInfluences;
+      if (!dictionnaire || !influences) continue;
+      const poser = (nom: string, valeur: number): void => {
+        const rang = dictionnaire[nom];
+        if (rang !== undefined) influences[rang] = valeur;
+      };
+      poser('AK_09_EyeBlinkLeft', ferme);
+      poser('AK_10_EyeBlinkRight', ferme);
+      poser('AK_44_MouthSmileLeft', chaleur);
+      poser('AK_45_MouthSmileRight', chaleur);
+      poser('AK_07_CheekSquintLeft', chaleur * 0.4);
+      poser('AK_08_CheekSquintRight', chaleur * 0.4);
+      poser('AK_25_JawOpen', bouche ? bouche.ouverture : 0);
+      poser('AA_VI_10_aa', bouche ? bouche.aa : 0);
+      poser('AA_VI_11_E', bouche ? bouche.e : 0);
+      poser('AA_VI_12_I', bouche ? bouche.i : 0);
+      poser('AA_VI_13_O', bouche ? bouche.o : 0);
+      poser('AA_VI_14_U', bouche ? bouche.u : 0);
     }
   }
 
