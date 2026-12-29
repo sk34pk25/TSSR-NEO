@@ -85,8 +85,7 @@ modeles). Le registre declare auteur, page et licence pour chacun.
 metal_office_desk (Ulan Cabanilla), desk_lamp_arm_01 (Yann Kervran,
 Kuutti Siitonen), potted_plant_02
 (Rico Cilliers), Shelf_01 (Gabriel Radic), steel_frame_shelves_01
-(James Ray Cock), drawer_cabinet (Ulan Cabanilla), SchoolChair_01 et
-SchoolDesk_01 (Ethan Place), korean_fire_extinguisher_01 (UM JOORIN),
+(James Ray Cock), drawer_cabinet (Ulan Cabanilla), SchoolDesk_01 (Ethan Place), korean_fire_extinguisher_01 (UM JOORIN),
 wall_clock (PierreB3D), hanging_picture_frame_01 (James Ray Cock),
 painted_wooden_bench (Kirill Sannikov), street_lamp_01 (Josh Dean).
 
@@ -115,8 +114,11 @@ Remplacements valides un par un (decembre 2026), Poly Haven CC0 1.0 :
 mid_century_lounge_chair (Kuutti Siitonen) pour le fauteuil lounge de l accueil ;
 coffee_table_round_01 (Ulan Cabanilla) pour la table ronde ; steel_frame_shelves_02
 (James Ray Cock) pour le rangement de la salle reseau, a la place de l instance
-armoire-tiroirs qui y etait posee (drawer_cabinet reste servi dans les autres salles).
-Les anciens sofa_03, modern_arm_chair_01 et modern_coffee_table_01 ne sont plus servis.
+armoire-tiroirs qui y etait posee (drawer_cabinet reste servi dans les autres salles) ;
+dining_chair_02 (James Ray Cock) pour la chaise de NEO Knowledge, de la salle reseau
+et de NEO Lab Builder.
+Les anciens sofa_03, modern_arm_chair_01, modern_coffee_table_01 et SchoolChair_01
+ne sont plus servis.
 
 Petits accessoires sans equivalent libre credible (cartons, livres, machine
 a cafe, radio, enceinte, corbeille, portemanteau, petites plantes) : Kenney Furniture Kit, CC0, conserve.
