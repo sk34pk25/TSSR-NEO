@@ -1,0 +1,21 @@
+# Normalisation des fins de ligne
+* text=auto eol=lf
+
+# Modeles 3D, images et binaires : aucun diff textuel
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.glb binary
+*.wasm binary
+*.bin binary
+*.b64 binary
+
+# Les fichiers glTF sont du texte JSON
+*.gltf text
+
+# Sources tierces embarquees : hors statistiques de langage
+assets/linux/** linguist-vendored
+tests/e2e/__captures__/** linguist-generated
+docs/audit/** linguist-documentation
