@@ -33,6 +33,9 @@ export default defineConfig({
           // Le pont vers le moteur doit rester dans le bloc paresseux que
           // Rollup cree pour l import dynamique : on ne le nomme donc pas.
           if (id.includes('three-renderer')) return undefined;
+          // Les modules d apparence importent Three.js : ils restent dans le
+          // meme bloc paresseux que le moteur, jamais dans le coeur initial.
+          if (id.includes('apparence-personnages')) return undefined;
           // Le coeur reste leger : la simulation et les modules sont charges a part.
           if (id.includes('/simulation/') || id.includes('/core/')) return 'simulation';
           if (id.includes('node_modules/react')) return 'react';
