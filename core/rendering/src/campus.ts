@@ -1133,7 +1133,7 @@ function amenagement(zone: CampusZone): Piece {
             decalage: 0.08,
             rotation: 0.05,
           }),
-          { kind: 'box', size: [2.73, 1.118, 0.93] },
+          { kind: 'box', size: [2.06, 0.871, 0.98] },
           MATERIALS.tissuCanape,
         ),
         objet(
@@ -1143,7 +1143,7 @@ function amenagement(zone: CampusZone): Piece {
             decalage: 0.1,
             rotation: 0.25,
           }),
-          { kind: 'box', size: [0.6, 0.39, 1.2] },
+          { kind: 'box', size: [1.3, 0.491, 1.3] },
           MATERIALS.boisClair,
         ),
         objet(
@@ -1157,7 +1157,7 @@ function amenagement(zone: CampusZone): Piece {
             rng,
             { decalage: 0.15, rotation: 0.35 },
           ),
-          { kind: 'box', size: [0.82, 1.023, 0.99] },
+          { kind: 'box', size: [1.01, 1.169, 1.19] },
           MATERIALS.tissuSiege,
         ),
         objet(
@@ -1433,7 +1433,7 @@ function amenagement(zone: CampusZone): Piece {
               yaw: zone.doorSide === 'south' ? Math.PI : 0,
             },
           ],
-          { kind: 'box', size: [2.73, 1.118, 0.93] },
+          { kind: 'box', size: [2.06, 0.871, 0.98] },
           MATERIALS.tissuCanape,
         ),
         objet(
@@ -1443,7 +1443,7 @@ function amenagement(zone: CampusZone): Piece {
             decalage: 0.12,
             rotation: 0.3,
           }),
-          { kind: 'box', size: [0.6, 0.39, 1.2] },
+          { kind: 'box', size: [1.3, 0.491, 1.3] },
           MATERIALS.boisClair,
         ),
         objet(
