@@ -107,7 +107,7 @@ const AMBIANCE_SONORE: Record<string, AmbienceName> = {
   accueil: 'hall',
   bureau: 'bureau',
   etude: 'calme',
-  detente: 'bureau',
+  detente: 'detente',
   technique: 'technique',
   atelier: 'atelier',
 };
@@ -848,10 +848,14 @@ export function Campus3D({
         if (marche.distance > 0.7) {
           marche.distance = 0;
           const zonePas = zoneAt(camera.position);
+          // Sols durs : carrelage du hall, dalle technique, sol d atelier et
+          // parquet de la salle d etude. La moquette et la dalle textile des
+          // bureaux gardent le pas sourd.
           const dur =
             zonePas?.ambiance === 'technique' ||
             zonePas?.ambiance === 'atelier' ||
-            zonePas?.ambiance === 'accueil';
+            zonePas?.ambiance === 'accueil' ||
+            zonePas?.ambiance === 'etude';
           pasCompteurRef.current = (pasCompteurRef.current + 1) % 4;
           onSonRef.current(dur ? 'pas-dur' : 'pas-moquette', {
             pitch: 0.94 + pasCompteurRef.current * 0.04,
