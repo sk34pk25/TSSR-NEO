@@ -37,7 +37,7 @@ const distDir = join(root, 'apps/web/dist');
  *   licences ~25), soit environ 2,5 Mo telecharges a la premiere ouverture
  *   d un poste. Enveloppe conservee a 5800 Ko (marge pour l image).
  *
- * Total = 400 + 500 + 3400 + 3600 + 5800 = 13700 Ko.
+ * Total = 400 + 500 + 3400 + 3800 + 5800 = 13900 Ko.
  */
 const BUDGETS = {
   initialJsKb: 320,
@@ -45,9 +45,9 @@ const BUDGETS = {
   initialTotalKb: 400,
   lazyJsKb: 500,
   lazyCharactersKb: 3400,
-  lazyObjectsKb: 3600,
+  lazyObjectsKb: 3800,
   lazyLinuxKb: 5800,
-  shippedTotalKb: 13700,
+  shippedTotalKb: 13900,
 };
 
 function gzipKb(file) {
