@@ -170,8 +170,8 @@ describe('visage qui parle et respire', () => {
     expect(max).toBeGreaterThan(0.008);
     expect(min).toBeLessThan(-0.008);
     // Environ 5 a 6 cycles en 20 s : une dizaine de demi-tours.
-    expect(changementsDeSens).toBeGreaterThanOrEqualTo(8);
-    expect(changementsDeSens).toBeLessThanOrEqualTo(14);
+    expect(changementsDeSens).toBeGreaterThanOrEqual(8);
+    expect(changementsDeSens).toBeLessThanOrEqual(14);
   });
 
   it('le sourire d accueil reste chaleureux et discret', () => {
