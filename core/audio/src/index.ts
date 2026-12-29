@@ -151,6 +151,19 @@ export const AMBIENCES: Record<AmbienceName, AmbienceProfile> = {
   atelier: { cutoff: 900, gain: 0.24 },
 };
 
+/** Reglages d une execution ponctuelle d un son. */
+export interface PlayOptions {
+  /** Position stereo, de -1 (a gauche) a 1 (a droite). */
+  pan?: number;
+  /**
+   * Hauteur relative, 1 = hauteur nominale.
+   *
+   * Deux pas consecutifs ne doivent pas sonner identiques : varier la hauteur
+   * suffit a casser la mecanique sans dupliquer un echantillon.
+   */
+  pitch?: number;
+}
+
 export interface AudioEngineOptions {
   levels?: Partial<AudioLevels>;
   /** Contexte injectable, pour les tests et pour les environnements sans son. */
@@ -178,6 +191,14 @@ export class AudioEngine {
   private musique: Musique | undefined;
   /** Attenuation de la musique demandee par une parole en cours. */
   private paroleEnCours = false;
+  /**
+   * Proximite retenue, entre 0 et 1.
+   *
+   * Sans memoire, changer de piece remettait le lit sonore au niveau plein
+   * meme a l autre bout du couloir : la proximite etait perdue a chaque
+   * changement d ambiance.
+   */
+  private proximite = 1;
 
   constructor(options: AudioEngineOptions = {}) {
     this.levels = { ...DEFAULT_LEVELS, ...options.levels };
@@ -276,7 +297,7 @@ export class AudioEngine {
    * Retourne false si le son n a pas pu etre produit : l appelant peut alors
    * s appuyer sur un retour visuel, jamais supposer que le son a ete entendu.
    */
-  play(cue: CueName, options: { pan?: number } = {}): boolean {
+  play(cue: CueName, options: PlayOptions = {}): boolean {
     const context = this.context;
     const spec = CUES[cue];
     if (!context || this.status === 'indisponible' || this.muted) return false;
@@ -292,11 +313,13 @@ export class AudioEngine {
       destination = panner;
     }
 
+    // Borne : une hauteur aberrante produirait un sifflement, pas un pas.
+    const hauteur = Math.max(0.5, Math.min(2, options.pitch ?? 1));
     spec.notes.forEach((frequency, index) => {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
       oscillator.type = spec.type;
-      oscillator.frequency.value = frequency;
+      oscillator.frequency.value = frequency * hauteur;
       const start = now + index * spec.duration * 0.7;
       const end = start + spec.duration;
       // Enveloppe courte : un clic sec est desagreable et fatigant.
@@ -344,7 +367,7 @@ export class AudioEngine {
     filter.type = 'lowpass';
     filter.frequency.value = profil.cutoff;
     const gain = context.createGain();
-    gain.gain.value = profil.gain;
+    gain.gain.value = profil.gain * (0.28 + 0.72 * this.proximite);
     source.connect(filter);
     filter.connect(gain);
     gain.connect(bus);
@@ -370,7 +393,11 @@ export class AudioEngine {
     if (!context || !this.ambienceFilter || !this.ambienceGain) return;
     const maintenant = context.currentTime;
     this.ambienceFilter.frequency.setTargetAtTime(profil.cutoff, maintenant, 0.6);
-    this.ambienceGain.gain.setTargetAtTime(profil.gain, maintenant, 0.6);
+    this.ambienceGain.gain.setTargetAtTime(
+      profil.gain * (0.28 + 0.72 * this.proximite),
+      maintenant,
+      0.6,
+    );
   }
 
   /** Caractere actuellement en place, pour l afficher ou le verifier. */
@@ -389,6 +416,7 @@ export class AudioEngine {
     const context = this.context;
     if (!context || !this.ambienceGain) return;
     const borne = Math.max(0, Math.min(1, proximite));
+    this.proximite = borne;
     const profil = AMBIENCES[this.ambienceName];
     // Un plancher : une piece n est jamais totalement silencieuse.
     const niveau = profil.gain * (0.28 + 0.72 * borne);
