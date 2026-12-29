@@ -315,3 +315,15 @@ Branche `feat/immersion-3d-son`. Aucun contrat de donnees ni de simulation n'a c
 Tests ajoutes : `tests/sky-gradient.test.ts` (5 cas), `tests/audio-immersion.test.ts` (5 cas).
 Executes localement avec un harnais Node faute de `node_modules` ; la verification complete
 reste celle de la CI de la branche.
+
+---
+
+## Mise a jour du 29 decembre 2026 (nuit) — ambiances sonores par zone
+
+| Sujet | Changement | Repere |
+| ----- | ---------- | ------ |
+| Espace personnel | profil sonore propre (`detente`), plus feutre qu'un plateau de bureaux | `core/audio/src/index.ts`, `Campus3D.tsx` |
+| Bourdon des lieux | hall, atelier et salle technique recoivent un bourdon continu discret (55, 120 et 100 Hz), branche sur le gain du lit pour suivre proximite et changement de piece | `core/audio/src/index.ts` |
+| Pas sur parquet | la salle d'etude (parquet) ne sonne plus comme un bureau moquette | `Campus3D.tsx` |
+
+Tests : `tests/audio-immersion.test.ts` etendu de 3 cas (bourdon en salle technique, absence de bourdon en piece silencieuse, profil dedie a l'espace personnel).
