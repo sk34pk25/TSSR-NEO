@@ -383,3 +383,24 @@ Branche `fix/peau-naturelle-personnages`. Les personnages Rocketbox ne brillent 
 | Application | uniquement aux assets de categorie `characters`, apres harmonisation et avant conversion Lambert ; reglage idempotent, les clones partagent le meme materiau | `three-renderer.ts` |
 
 Tests ajoutes : `tests/apparence-personnages.test.ts` (14 cas : classement des matieres, determinisme et bornes des micro-textures, application peau/tissu/cheveux/lunettes, idempotence, materiaux physiques et Lambert). La verification complete reste celle de la CI de la branche.
+
+---
+
+## Mise a jour du 29 decembre 2026 (soir) — meubles de l accueil validés un par un
+
+Branche `feat/meubles-accueil-valides`. Aucun contrat de simulation ne change. Les trois
+remplaçants ont été montrés à l utilisateur (image, salle, raison) et acceptés individuellement
+avant toute intégration ; le journal de revue est conservé en base.
+
+| Sujet | Changement | Repere |
+| ----- | ---------- | ------ |
+| Canape | sofa_03 (marron capitonné) retiré au profit du canapé contemporain gris clair, Amazon Brand - Rivet Alvin, Amazon Berkeley Objects (CC BY 4.0) ; 2,06 × 0,98 × 0,87 m, 23 106 triangles | `assets/3d/furniture/canape-contemporain-gris.glb` |
+| Fauteuil | modern_arm_chair_01 (vert) remplacé par le fauteuil lounge Mid Century, Kuutti Siitonen, Poly Haven (CC0) ; 1,01 × 1,19 × 1,17 m, 6 148 triangles | `fauteuil-lounge-mid-century.glb` |
+| Table basse | modern_coffee_table_01 remplacée par la table ronde en marbre Coffee Table Round 01, Ulan Cabanilla, Poly Haven (CC0) ; 1,30 m de diamètre, 0,49 m de haut, 4 044 triangles | `table-ronde-marbre.glb` |
+| Optimisation | GLB à buffer binaire (sans base64), géométrie quantifiée KHR_mesh_quantization, normales et UV normalisées, textures 512 px en JPEG ; 423, 211 et 159 Ko, sous le plafond de 480 Ko par meuble et dans le budget Objets 3D | `core/rendering/src/asset-registry.ts`, budget CI |
+| Campus | nouveau canapé 2,06 × 0,871 × 0,98 m, table ronde 1,3 × 0,491 × 1,3 m, fauteuil 1,01 × 1,169 × 1,19 m ; colliders et hauteurs déclarées alignés sur les fichiers réels | `core/rendering/src/campus.ts`, `asset-registry.ts` |
+| Licences | canapé : attribution CC BY 4.0 dans `THIRD_PARTY_NOTICES.md` et `asset.copyright` ; fauteuil et table : CC0 1.0 Poly Haven ; auteurs vérifiés sur l API Poly Haven | `THIRD_PARTY_NOTICES.md`, registre |
+
+Les anciens fichiers restent dans le dépôt comme archives non servies ; le greffon de
+publication ne copie que les modèles déclarés au registre. La qualité visuelle en scène et le
+budget final restent attestés par la CI de la branche.
