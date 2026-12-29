@@ -1377,7 +1377,7 @@ function amenagement(zone: CampusZone): Piece {
           'table-labo',
           [
             { position: [cx - 2.05, 0, cz + versCouloir * 0.4], yaw: Math.PI / 2 },
-            { position: [cx - 0.55, 0, cz + versCouloir * 0.4], yaw: Math.PI / 2 },
+            { position: [cx - 0.85, 0, cz + versCouloir * 0.4], yaw: Math.PI / 2 },
           ],
           { kind: 'box', size: [1.91, 0.896, 0.953] },
           MATERIALS.boisFonce,
@@ -1392,11 +1392,11 @@ function amenagement(zone: CampusZone): Piece {
                 yaw: zone.doorSide === 'south' ? Math.PI : 0,
               },
               {
-                position: [cx - 0.55, 0, cz + versCouloir * 1.35],
+                position: [cx - 0.85, 0, cz + versCouloir * 1.35],
                 yaw: zone.doorSide === 'south' ? Math.PI : 0,
               },
               {
-                position: [cx - 1.25, 0, cz - versCouloir * 0.65],
+                position: [cx - 0.85, 0, cz - versCouloir * 0.65],
                 yaw: zone.doorSide === 'south' ? 0 : Math.PI,
               },
             ],
@@ -1416,7 +1416,7 @@ function amenagement(zone: CampusZone): Piece {
         ),
         accessoires(zone.id, rng, [
           [cx - 1.7, 0.899, cz + versCouloir * 0.55],
-          [cx - 0.3, 0.899, cz + versCouloir * 0.3],
+          [cx - 0.55, 0.899, cz + versCouloir * 0.3],
         ]),
         plantes([[droite - 0.55, 0, cz + versCouloir * 3.95]]),
       );
