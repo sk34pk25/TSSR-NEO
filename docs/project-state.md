@@ -298,3 +298,20 @@ Deux chantiers restent ouverts sans dependance :
 8 annulations sur les 25 dernieres executions de `main`), 10 PR Dependabot non traitees,
 documentation de securite a completer sur les telechargements du modele local, fichier LICENSE
 absent (ajoute). Le detail et le plan d'action sont dans `docs/audit-repo-2026-12-29.md`.
+
+---
+
+## Mise a jour du 29 decembre 2026 (soir) — immersion 3D et son
+
+Branche `feat/immersion-3d-son`. Aucun contrat de donnees ni de simulation n'a change.
+
+| Sujet | Changement | Repere |
+| ----- | ---------- | ------ |
+| Ciel | le fond de scene n'est plus un aplat : degrade calcule depuis la couleur de fond (zenith) et le brouillard (horizon), dans `core/rendering/src/sky.ts` | `three-renderer.ts` |
+| Sons de pas | hauteur variable sur quatre valeurs : deux pas consecutifs ne sonnent plus identiques (`PlayOptions.pitch`) | `core/audio/src/index.ts`, `Campus3D.tsx` |
+| Lit sonore | la proximite retenue n'est plus perdue quand on change de piece | `core/audio/src/index.ts` |
+| Baies | un clic sur une baie joue desormais le son mecanique `baie-ouverte` au lieu du son de panneau | `Campus3D.tsx` |
+
+Tests ajoutes : `tests/sky-gradient.test.ts` (5 cas), `tests/audio-immersion.test.ts` (5 cas).
+Executes localement avec un harnais Node faute de `node_modules` ; la verification complete
+reste celle de la CI de la branche.
