@@ -109,7 +109,8 @@ describe('memoire de la proximite du lit sonore', () => {
     const engine = new AudioEngine({ createContext: () => context as unknown as AudioContext });
     await engine.resume();
     expect(engine.startAmbience('technique')).toBe(true);
-    const ambiance = gains[gains.length - 1];
+    // Cinq gains de chaine (maitre et quatre bus) puis le gain du lit sonore.
+    const ambiance = gains[5];
     expect(ambiance?.gain.value).toBeCloseTo(AMBIENCES.technique.gain, 3);
 
     engine.setAmbienceProximity(0);
@@ -126,10 +127,38 @@ describe('memoire de la proximite du lit sonore', () => {
     const engine = new AudioEngine({ createContext: () => context as unknown as AudioContext });
     await engine.resume();
     engine.startAmbience('hall');
-    const ambiance = gains[gains.length - 1];
+    // Cinq gains de chaine (maitre et quatre bus) puis le gain du lit sonore.
+    const ambiance = gains[5];
     engine.setAmbienceProximity(0.2);
     engine.setAmbienceProximity(1);
     expect(ambiance?.gain.value).toBeCloseTo(AMBIENCES.hall.gain, 3);
     await engine.dispose();
+  });
+});
+
+describe('bourdon des lieux et espace personnel', () => {
+  it('ajoute un bourdon continu en salle technique, a la hauteur declaree', async () => {
+    const { context, oscillateurs } = contexteFactice();
+    const engine = new AudioEngine({ createContext: () => context as unknown as AudioContext });
+    await engine.resume();
+    expect(engine.startAmbience('technique')).toBe(true);
+    expect(oscillateurs).toHaveLength(1);
+    expect(oscillateurs[0]?.frequency.value).toBe(AMBIENCES.technique.hum);
+  });
+
+  it('ne fabrique aucun bourdon dans une piece silencieuse ni dans un couloir', async () => {
+    const { context, oscillateurs } = contexteFactice();
+    const engine = new AudioEngine({ createContext: () => context as unknown as AudioContext });
+    await engine.resume();
+    engine.startAmbience('calme');
+    engine.setAmbience('neutre');
+    expect(oscillateurs).toHaveLength(0);
+  });
+
+  it('donne a l espace personnel son propre profil, plus feutre qu un plateau de bureaux', () => {
+    expect(AMBIENCES.detente.gain).toBeLessThan(AMBIENCES.bureau.gain);
+    expect(AMBIENCES.detente.cutoff).toBeLessThan(AMBIENCES.bureau.cutoff);
+    expect(AMBIENCES.detente.hum).toBeUndefined();
+    expect(AMBIENCES.technique.humGain).toBeGreaterThan(AMBIENCES.hall.humGain ?? 0);
   });
 });
