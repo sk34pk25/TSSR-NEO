@@ -404,3 +404,21 @@ avant toute intégration ; le journal de revue est conservé en base.
 Les anciens fichiers restent dans le dépôt comme archives non servies ; le greffon de
 publication ne copie que les modèles déclarés au registre. La qualité visuelle en scène et le
 budget final restent attestés par la CI de la branche.
+
+---
+
+## Mise a jour du 29 decembre 2026 (nuit) — rangement de la salle reseau validé
+
+Branche `feat/etagere-acier-validee`. L utilisateur a validé le remplacement apres
+avoir vu l image, le nom et la raison. Aucun contrat de simulation ne change.
+
+| Sujet | Changement | Repere |
+| ----- | ---------- | ------ |
+| Verification prealable | l apercu de la salle reseau montrait une armoire a tiroirs (drawer_cabinet, aspects bois et cadre sombres sous l eclairage chaud) et non etagere-large : seul le noeud `network-room-armoire` est remplace, l armoire reste servie dans ses autres salles | `core/rendering/src/campus.ts` |
+| Rangement | Steel Frame Shelves 02, James Ray Cock, Poly Haven, CC0 1.0 : structure acier noire fine, cinq tablettes bois clair, 59,3 x 50,2 x 214,2 cm, 4 348 triangles | `assets/3d/furniture/etagere-acier-noir.glb` |
+| Optimisation | GLB binaire quantifie KHR_mesh_quantization, normales et UV normalisees, trois textures 512 px JPEG ; 182 792 octets, sous le plafond de 480 Ko par meuble | `asset-registry.ts`, tests CI |
+| Campus | noeud `etagere-acier-noir` dans la salle reseau, volume 0,593 x 2,142 x 0,502 m ; collider aligne sur le fichier | `campus.ts` |
+| Licence | CC0 1.0, auteur et page verifies sur l API Poly Haven ; credit dans `asset.copyright` et `THIRD_PARTY_NOTICES.md` | registre, notices |
+
+Aucun autre objet du campus n est modifie. La verification complete du budget et du rendu
+reste celle de la CI de la branche.
