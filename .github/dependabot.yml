@@ -5,7 +5,7 @@ updates:
     directory: '/'
     schedule:
       interval: monthly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 10
     groups:
       outils-de-developpement:
         patterns: ['eslint*', 'typescript*', 'prettier', 'vitest', '@vitest/*', 'globals']
@@ -17,3 +17,7 @@ updates:
     directory: '/'
     schedule:
       interval: monthly
+    open-pull-requests-limit: 10
+    groups:
+      actions:
+        patterns: ['*']
