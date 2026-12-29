@@ -3,6 +3,7 @@ export * from './scene.ts';
 export * from './topology-renderer.ts';
 export * from './scene3d.ts';
 export * from './materials.ts';
+export * from './sky.ts';
 export * from './kit.ts';
 export * from './campus.ts';
 export * from './navigation.ts';

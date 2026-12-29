@@ -37,6 +37,7 @@ import {
   EVENT_CUES,
   type AmbienceName,
   type AudioStatus,
+  type PlayOptions,
 } from '@tssr/audio';
 import {
   PolicyEngine,
@@ -277,10 +278,13 @@ export class AppSession {
     this.audio.setAmbienceProximity(proximite);
   }
 
-  /** Joue un retour sonore court, sans jamais lever si l audio est indisponible. */
-  jouer(cue: Parameters<AudioEngine['play']>[0]): void {
+  /**
+   * Joue un retour sonore court, sans jamais lever si l audio est indisponible.
+   * Les reglages optionnels servent aux sons repetes : un pas, une frappe.
+   */
+  jouer(cue: Parameters<AudioEngine['play']>[0], options?: PlayOptions): void {
     if (this.audioStatus !== 'actif') return;
-    this.audio.play(cue);
+    this.audio.play(cue, options);
   }
 
   async enableAudio(): Promise<AudioStatus> {

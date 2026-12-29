@@ -181,6 +181,17 @@ direction artistique dans `docs/art-direction.md`.
 
 ---
 
+## Phase 6 sexies — Immersion 3D et son (29 decembre 2026, en verification)
+
+| Jalon | Etat |
+| ----- | ---- |
+| Ciel en degrade, calcule a partir du fond et du brouillard declares | fait |
+| Hauteur variable des pas et sons de baie dedies | fait |
+| Proximite du lit sonore conservee entre deux pieces | fait |
+| Personnages plus detailles, evitement entre personnages | **non fait** (inchange) |
+
+---
+
 ## Phase 7 — Contenu et outillage pedagogique
 
 Modules de cours supplementaires, editeur de laboratoire complet, journee de travail simulee,
