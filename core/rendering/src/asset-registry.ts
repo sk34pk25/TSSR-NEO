@@ -196,7 +196,10 @@ export const ASSETS: readonly AssetSpec[] = [
   realiste('routeur', 'routeur.gltf', 0.174, polyPizza('J-Toastie', '6UHtXKKQJy'), 'hardware'),
 
   // ------------------------------------------------------------ labos
-  realiste('chaise', 'chaise-labo.gltf', 1.006, polyHaven('Ethan Place', 'SchoolChair_01')),
+  // Remplacee sur ses trois emplacements (NEO Knowledge, salle reseau, Lab Builder)
+  // apres validation individuelle du 29 decembre 2026 : Dining Chair 02, cuir brun
+  // et bois fonce, Poly Haven CC0. L ancien SchoolChair_01 n est plus servi.
+  realiste('chaise', 'chaise-cuir-brun.glb', 0.973, polyHaven('James Ray Cock', 'dining_chair_02')),
   realiste('table-labo', 'table-labo.gltf', 0.883, polyHaven('Ethan Place', 'SchoolDesk_01')),
   realiste('tableau-blanc', 'tableau-blanc.gltf', 0.87, polyPizza('Poly by Google', '3H2QAoXoHnC'), 'props'),
 
