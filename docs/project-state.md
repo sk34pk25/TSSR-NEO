@@ -347,3 +347,21 @@ deux possibilites optionnelles (`MaterialSpec.text`, motif `beton`).
 Tests ajoutes : `tests/campus-matiere-et-signaletique.test.ts` (8 cas). Execute localement avec le
 harnais Node : 8/8, ainsi que art direction (37), refonte v4 lot A (22) et instanciation (19).
 La verification complete reste celle de la CI de la branche.
+
+---
+
+## Mise a jour du 29 decembre 2026 (soir) — vivacite des personnages
+
+Branche `feat/vivacite-personnages`. Aucun contrat de simulation ne change ; les personnages
+3D du campus gagnent une couche de vie qui s ajoute aux clips Rocketbox.
+
+| Sujet | Changement | Repere |
+| ----- | ---------- | ------ |
+| Regard | au repos, une derive lente et irreguliere ; quand le joueur approche et parle, la nuque et la tete se posent sur lui en douceur (angles plafonnes, lissage dependant du temps ecoule) | `core/rendering/src/vivacite.ts`, `three-renderer.ts` |
+| Yeux | clignements reels par cibles morphologiques (`AK_09`/`AK_10`), toutes les 3 a 5 secondes, avec double clignement occasionnel ; rythme propre a chaque personnage | `vivacite.ts`, `tests/vivacite-personnages.test.ts` |
+| Visage | bouche animee pendant les phases de parole (machoire + visemes de voyelles), leger sourire d accueil permanent, plissement des yeux associe | `three-renderer.ts` |
+| Posture | respiration lente de la poitrine (3 a 4 s par cycle), desynchronisee d une personne a l autre | `vivacite.ts` |
+| Rythme | chaque personnage demarre son clip a un instant different et le joue a un tempo legerement different (94 a 106 %) : plus de clones synchronises | `three-renderer.ts` |
+
+Tests ajoutes : `tests/vivacite-personnages.test.ts` (10 cas). Executes localement avec le
+harnais Node ; la verification complete reste celle de la CI de la branche.
