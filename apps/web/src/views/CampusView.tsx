@@ -52,7 +52,7 @@ export function CampusView(): JSX.Element {
           onAideVue={() => void session.updatePreferences({ campusAideVue: true })}
           onAmbiance={(ambience) => session.setCampusAmbience(ambience)}
           onProximite={(proximite) => session.setCampusProximite(proximite)}
-          onSon={(cue) => session.jouer(cue)}
+          onSon={(cue, options) => session.jouer(cue, options)}
           onParole={(parole) => session.setParole(parole)}
           highlightZoneIds={session.runner === undefined ? AUCUNE_ZONE : ZONE_FORMATION}
           onEnterZone={(zoneId) => {
