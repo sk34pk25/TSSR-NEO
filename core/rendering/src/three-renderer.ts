@@ -5,6 +5,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { assetById, type AssetSpec } from './asset-registry.ts';
+import { naturaliserApparencePersonnage } from './apparence-personnages.ts';
 import {
   boucheQuiParle,
   clignement,
@@ -1970,12 +1971,19 @@ export class ThreeRenderer implements Renderer3D {
    * Prepare un materiau importe pour le profil courant : textures
    * reglees contre le scintillement, et conversion Lambert en
    * performance (alphaTest et vertexColors conserves).
+   *
+   * Pour un personnage, la carte de rugosite d'origine (presque noire)
+   * est remplacee par un fini mat et texture avant harmonisation : sans
+   * cela visages et vetements brillaient comme vernis.
    */
-  private preparerMateriauImporte(materiau: THREE.Material): THREE.Material {
-    reglerTexturesMateriau(materiau, this.profile.anisotropie, this.texturesReglees);
+  private preparerMateriauImporte(materiau: THREE.Material, personnage = false): THREE.Material {
     // Harmonisation avant conversion : la couleur desaturee voyage
     // ainsi dans le Lambert du profil performance.
     harmoniserMateriauImporte(materiau);
+    if (personnage) naturaliserApparencePersonnage(materiau);
+    // Apres naturalisation : les micro-textures creees recoivent aussi
+    // leur reglage d'anisotropie.
+    reglerTexturesMateriau(materiau, this.profile.anisotropie, this.texturesReglees);
     const prepare =
       this.profile.quality === 'performance'
         ? convertirEnLambert(materiau, this.materiauxLambert)
@@ -2277,13 +2285,14 @@ export class ThreeRenderer implements Renderer3D {
     }
 
     groupe.userData.modeleImporte = true;
+    const estPersonnage = assetById(ref.assetId)?.category === 'characters';
     groupe.traverse((objet) => {
       objet.userData.modeleImporte = true;
       const mesh = objet as THREE.Mesh;
       if (mesh.isMesh) {
         mesh.material = Array.isArray(mesh.material)
-          ? mesh.material.map((materiau) => this.preparerMateriauImporte(materiau))
-          : this.preparerMateriauImporte(mesh.material);
+          ? mesh.material.map((materiau) => this.preparerMateriauImporte(materiau, estPersonnage))
+          : this.preparerMateriauImporte(mesh.material, estPersonnage);
         mesh.castShadow = this.profile.shadows;
         mesh.receiveShadow = this.profile.shadows;
         // Un personnage anime depasse sa boite de repos (bras leve, jambes
