@@ -1551,11 +1551,11 @@ function amenagement(zone: CampusZone): Piece {
           MATERIALS.baieMetal,
         ),
         objet(
-          `${zone.id}-armoire`,
-          'armoire-tiroirs',
+          `${zone.id}-rangement-acier`,
+          'etagere-acier-noir',
           [{ position: [droite - 0.42, 0, cz + versCouloir * 2.6], yaw: -Math.PI / 2 }],
-          { kind: 'box', size: [1.14, 1.881, 0.49] },
-          MATERIALS.boisFonce,
+          { kind: 'box', size: [0.593, 2.142, 0.502] },
+          MATERIALS.metalPeintSombre,
         ),
         objet(
           `${zone.id}-routeur`,
