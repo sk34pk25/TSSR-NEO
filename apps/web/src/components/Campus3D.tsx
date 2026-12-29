@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AmbienceName } from '@tssr/audio';
+import type { AmbienceName, PlayOptions } from '@tssr/audio';
 import { CampusInteraction } from './CampusInteraction.tsx';
 import { PanneauCommandes } from './PanneauCommandes.tsx';
 import { nomDeTouche, type Bindings, type Disposition } from '../state/controls.ts';
@@ -67,7 +67,16 @@ interface Campus3DProps {
   /** Distance relative a la source d ambiance, entre 0 et 1. */
   onProximite?: (proximite: number) => void;
   /** Retour sonore ponctuel : un pas, une porte, un panneau. */
-  onSon?: (cue: 'pas-moquette' | 'pas-dur' | 'porte-ouverte' | 'panneau-ouvert' | 'panneau-ferme') => void;
+  onSon?: (
+    cue:
+      | 'pas-moquette'
+      | 'pas-dur'
+      | 'porte-ouverte'
+      | 'baie-ouverte'
+      | 'panneau-ouvert'
+      | 'panneau-ferme',
+    options?: PlayOptions,
+  ) => void;
   /** Une parole est en cours : la musique doit s effacer. */
   onParole?: (parole: boolean) => void;
   highlightZoneIds?: readonly string[];
@@ -312,6 +321,11 @@ export function Campus3D({
   onParoleRef.current = onParole;
   /** Distance parcourue depuis le dernier pas entendu. */
   const marcheRef = useRef({ distance: 0, position: CAMPUS_SPAWN as readonly number[] });
+  /**
+   * Compteur de pas : la hauteur tourne sur quatre valeurs pour que deux
+   * pas consecutifs ne sonnent jamais identiques.
+   */
+  const pasCompteurRef = useRef(0);
   /* La vie du campus est simulee ici : positions, etats et animations. */
   const vieRef = useRef<NpcRuntime | undefined>(undefined);
   const commandesRef = useRef(commandes);
@@ -838,7 +852,10 @@ export function Campus3D({
             zonePas?.ambiance === 'technique' ||
             zonePas?.ambiance === 'atelier' ||
             zonePas?.ambiance === 'accueil';
-          onSonRef.current(dur ? 'pas-dur' : 'pas-moquette');
+          pasCompteurRef.current = (pasCompteurRef.current + 1) % 4;
+          onSonRef.current(dur ? 'pas-dur' : 'pas-moquette', {
+            pitch: 0.94 + pasCompteurRef.current * 0.04,
+          });
         }
 
         /*
@@ -1108,12 +1125,13 @@ export function Campus3D({
              * le poste de Camille s ouvre sur le compte de Camille.
              */
             if (kind === 'workstation' || kind === 'rack' || kind === 'npc') {
+              // Une baie a sa propre voix : un cliquetis mecanique, pas un panneau.
               voix.debloquer();
               ouvertRef.current = true;
               ouvertCibleRef.current = hit.interactive;
               if (kind === 'npc') vieRef.current?.engager(targetId, true);
               setOuvert(hit.interactive);
-              onSonRef.current('panneau-ouvert');
+              onSonRef.current(kind === 'rack' ? 'baie-ouverte' : 'panneau-ouvert');
               if (kind === 'npc') onParoleRef.current(true);
               pressedRef.current.clear(); touchesVuesRef.current.clear(); aRelacherRef.current.clear();
               return;
