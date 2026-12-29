@@ -166,9 +166,18 @@ export const ASSETS: readonly AssetSpec[] = [
 
   // ------------------------------------------------- accueil et detente
   realiste('comptoir-accueil', 'comptoir-accueil.gltf', 1.058, polyPizza('Quaternius', 'zpURbFzEbv', true)),
-  realiste('canape', 'canape-accueil.gltf', 1.118, polyHaven('Fran Calvente', 'sofa_03')),
-  realiste('fauteuil', 'fauteuil-accueil.gltf', 1.023, polyHaven('Vibrant Nordic', 'modern_arm_chair_01')),
-  realiste('table-basse', 'table-basse.gltf', 0.39, polyHaven('Amin', 'modern_coffee_table_01')),
+  // Remplacements valides un par un par l utilisateur (decembre 2026) :
+  // canape contemporain gris clair Amazon Berkeley Objects (CC BY 4.0),
+  // fauteuil lounge et table ronde en marbre Poly Haven (CC0 1.0).
+  realiste('canape', 'canape-contemporain-gris.glb', 0.871, {
+    id: 'CC-BY-4.0',
+    auteur: 'Amazon.com (Amazon Brand - Rivet Alvin)',
+    source: 'https://amazon-berkeley-objects.s3.amazonaws.com/index.html#B07J2Z2L2W',
+    modification:
+      'Geometrie quantifiee (KHR_mesh_quantization), textures 512 px en JPEG et poids optimise pour le web',
+  }),
+  realiste('fauteuil', 'fauteuil-lounge-mid-century.glb', 1.169, polyHaven('Kuutti Siitonen', 'mid_century_lounge_chair')),
+  realiste('table-basse', 'table-ronde-marbre.glb', 0.491, polyHaven('Ulan Cabanilla', 'coffee_table_round_01')),
   realiste('televiseur', 'tv-plate.gltf', 0.824, polyPizza('Alex Safayan', 'cQ6pt8VHR7G'), 'props'),
   realiste('plante-pot', 'plante-pot.gltf', 0.84, polyHaven('Rico Cilliers', 'potted_plant_02')),
 
