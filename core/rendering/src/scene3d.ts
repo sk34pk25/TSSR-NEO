@@ -23,8 +23,14 @@ export interface MaterialSpec {
    * detail (tissage, veinage, brossage) sans geometrie supplementaire.
    * Le motif est tuilable sans couture et repete selon la taille reelle.
    */
+  /**
+   * Texte imprime sur la surface (enseigne, plaque de salle). Dessine par
+   * le moteur dans la couleur du materiau ; sans DOM, la surface reste unie.
+   */
+  text?: string;
   texture?:
     | 'grain'
+    | 'beton'
     | 'dalles'
     | 'parquet'
     | 'moquette'
