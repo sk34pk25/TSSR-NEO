@@ -327,3 +327,23 @@ reste celle de la CI de la branche.
 | Pas sur parquet | la salle d'etude (parquet) ne sonne plus comme un bureau moquette | `Campus3D.tsx` |
 
 Tests : `tests/audio-immersion.test.ts` etendu de 3 cas (bourdon en salle technique, absence de bourdon en piece silencieuse, profil dedie a l'espace personnel).
+
+
+---
+
+## Mise a jour du 29 decembre 2026 — matiere 3D, enseignes et second oeuvre
+
+Branche `feat/matiere-3d`. Aucun contrat de simulation ne change ; le contrat de rendu gagne
+deux possibilites optionnelles (`MaterialSpec.text`, motif `beton`).
+
+| Sujet | Changement | Repere |
+| ----- | ---------- | ------ |
+| Motifs | contraste des dalles, plafonds, parquet (huit lames de 15 cm), bois, moquette (dalles de 50 cm), tissu, metal, pelouse, bitume et grain : joints et trames lisibles a distance ; largeur des joints calibree par matiere | `core/rendering/src/three-renderer.ts` |
+| Beton | nouveau motif `beton` (banches de 1,2 m, trous d ancrage, grain mineral) applique aux parois techniques | `three-renderer.ts`, `materials.ts`, `scene3d.ts` |
+| Relief | normalScale des motifs principaux releve ; le grain reste a 0,4 | `three-renderer.ts` |
+| Enseignes | le nom de chaque salle est imprime sur son panneau de porte (carte de texte dessinee par le moteur) ; les deux barres abstraites qui imitaient du texte sont retirees | `three-renderer.ts`, `campus.ts` |
+| Second oeuvre | chaque piece recoit deux grilles de soufflage, un detecteur de fumee, un interrupteur a la porte et deux prises murales | `campus.ts` (`secondOeuvre`) |
+
+Tests ajoutes : `tests/campus-matiere-et-signaletique.test.ts` (8 cas). Execute localement avec le
+harnais Node : 8/8, ainsi que art direction (37), refonte v4 lot A (22) et instanciation (19).
+La verification complete reste celle de la CI de la branche.

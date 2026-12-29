@@ -33,7 +33,7 @@ export const MATERIALS = {
   murAccentVert: rgb(106, 144, 118, { roughness: 0.9, texture: 'grain' }),
   murAccentBleu: rgb(96, 130, 158, { roughness: 0.9, texture: 'grain' }),
   /** Beton lisse des locaux techniques, franchement plus froid et plus sombre. */
-  betonTechnique: rgb(116, 126, 138, { roughness: 0.95, texture: 'grain' }),
+  betonTechnique: rgb(116, 126, 138, { roughness: 0.95, texture: 'beton' }),
   plafondAcoustique: rgb(244, 242, 238, {
     roughness: 0.98,
     texture: 'plafond',

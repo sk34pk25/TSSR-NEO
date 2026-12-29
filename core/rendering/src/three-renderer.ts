@@ -349,13 +349,15 @@ const MOTIF_METRES: Record<TextureProceduraleKind, number> = {
   grain: 1.4,
   dalles: 1.0, // quatre dalles de 50 cm
   plafond: 1.2, // quatre dalles acoustiques de 60 cm
-  parquet: 1.8,
+  // huit lames de 15 cm : un platelage reel, pas quatre lames geantes
+  parquet: 1.2,
+  beton: 2.4, // deux banches de 1,2 m
   bois: 1.0,
   tissu: 0.45,
   metal: 0.7,
   pelouse: 2.6,
   bitume: 2.6,
-  moquette: 1.6,
+  moquette: 2.0, // quatre dalles de moquette de 50 cm
   perfore: 0.2, // huit trous par tuile : pas de 25 mm, celui des pegboards
   ecran: 0.35,
   feuillage: 0.9,
@@ -419,12 +421,17 @@ function fbm(u: number, v: number, cellules: number, graine: number): number {
 const borner = (valeur: number, bas = 0, haut = 1): number =>
   Math.max(bas, Math.min(haut, valeur));
 
-/** Distance a la ligne de joint la plus proche, sur une grille reguliere. */
-function joint(coord: number, divisions: number): number {
+/**
+ * Distance a la ligne de joint la plus proche, sur une grille reguliere.
+ * `largeur` est la demi-largeur du joint dans l unite de la tuile : sans
+ * elle, un joint de 1,2 cm convenait aux dalles de 1 m mais faisait 2,4 cm
+ * sur la moquette de 2 m et 3 cm sur les lames de parquet.
+ */
+function joint(coord: number, divisions: number, largeur = 0.012): number {
   const f = (coord * divisions) % 1;
   const distance = Math.min(f, 1 - f) / divisions;
   // Joint de quelques millimetres a l echelle de la tuile, bord adouci.
-  return borner(1 - distance / 0.012);
+  return borner(1 - distance / largeur);
 }
 
 /**
@@ -442,52 +449,83 @@ export function valeurMotif(
   switch (kind) {
     case 'dalles':
     case 'plafond': {
+      /*
+       * Refonte matiere (2026-12-29) : les joints et l ecart entre dalles
+       * etaient noyes sous un bruit de +-3 %. De loin, un sol carrele
+       * se lisait donc comme un aplat beige. Le joint passe a -42 % de
+       * luminance et chaque dalle recoit sa propre nuance : la trame se
+       * lit des le seuil de la piece, sans devenir un damier.
+       */
       const divisions = 2;
       const tuile = (Math.floor(uu * divisions) + Math.floor(vv * divisions)) % 2;
-      const lignes = Math.max(joint(uu, divisions), joint(vv, divisions));
-      let luminance = 0.94 + (tuile === 0 ? 0.025 : -0.025) + (fbm(uu, vv, 6, 3) - 0.5) * 0.05;
-      let hauteur = 0.75 + fbm(uu, vv, 8, 5) * 0.25;
+      const lignes = Math.max(joint(uu, divisions, 0.007), joint(vv, divisions, 0.007));
+      const moucheture = bruitPeriodique(uu, vv, 24, 9) - 0.5;
+      let luminance =
+        0.9 +
+        (tuile === 0 ? 0.05 : -0.035) +
+        (fbm(uu, vv, 6, 3) - 0.5) * 0.14 +
+        moucheture * 0.06;
+      let hauteur = 0.78 + fbm(uu, vv, 8, 5) * 0.22;
       if (kind === 'plafond') {
         // Perforations acoustiques regulieres, bouclees sur la tuile.
         const px = (uu * 12) % 1 - 0.5;
         const py = (vv * 12) % 1 - 0.5;
         const trou = borner(1 - Math.hypot(px, py) / 0.22);
-        luminance -= trou * 0.08;
-        hauteur -= trou * 0.25;
+        luminance -= trou * 0.14;
+        hauteur -= trou * 0.3;
       }
-      luminance -= lignes * 0.3;
-      hauteur -= lignes * 0.85;
-      return { luminance: borner(luminance, 0.45, 1), hauteur: borner(hauteur) };
+      luminance -= lignes * 0.42;
+      hauteur -= lignes * 0.9;
+      return { luminance: borner(luminance, 0.4, 1), hauteur: borner(hauteur) };
     }
     case 'parquet':
     case 'bois': {
-      const lames = kind === 'parquet' ? 4 : 1;
+      /*
+       * Lames de parquet et de bois : veinage plus franc (x1,6), teinte
+       * propre a chaque lame et joints sombres. Le parquet compte huit
+       * lames par tuile de 1,2 m, soit 15 cm de large : la largeur d une
+       * lame de chene, pas d une traverse.
+       */
+      const lames = kind === 'parquet' ? 8 : 1;
       const lame = Math.floor(vv * lames);
-      const decalage = kind === 'parquet' ? (lame * 0.37) % 1 : 0;
-      const bout = kind === 'parquet' ? joint(uu + decalage, 1) : 0;
-      const separateur = kind === 'parquet' ? joint(vv, lames) : 0;
+      const decalage = kind === 'parquet' ? (lame * 0.37 + (lame % 2) * 0.5) % 1 : 0;
+      const bout = kind === 'parquet' ? joint(uu + decalage, 1, 0.003) : 0;
+      const separateur = kind === 'parquet' ? joint(vv, lames, 0.003) : 0;
       // Veines le long de u : frequence entiere en v, deformation periodique.
       const deformation = fbm(uu, vv, 3, 11) * 1.7;
       const veine =
-        Math.sin(2 * Math.PI * (vv * (kind === 'parquet' ? 18 : 9) + deformation + lame * 0.61)) *
-          0.5 +
-        Math.sin(2 * Math.PI * (vv * 44 + deformation * 2.3)) * 0.22;
-      let luminance = 0.92 + veine * 0.085 + (fbm(uu, vv, 4, 17) - 0.5) * 0.06;
-      if (kind === 'parquet') luminance += (lame % 2 === 0 ? 0.02 : -0.02);
-      luminance -= Math.max(bout, separateur) * 0.34;
-      const hauteur = borner(
-        0.72 + veine * 0.12 - Math.max(bout, separateur) * 0.8,
-      );
-      return { luminance: borner(luminance, 0.5, 1), hauteur };
+        Math.sin(2 * Math.PI * (vv * (kind === 'parquet' ? 24 : 12) + deformation + lame * 0.61)) *
+          0.58 +
+        Math.sin(2 * Math.PI * (vv * 44 + deformation * 2.3)) * 0.26;
+      // Chaque lame a sa propre teinte, stable et periodique (huit lames).
+      const teinteLame = kind === 'parquet' ? Math.round((bruitPeriodique(lame / lames, 0.5, lames, 23) - 0.5) * 100) / 100 : 0;
+      let luminance =
+        0.9 + veine * 0.135 + (fbm(uu, vv, 4, 17) - 0.5) * 0.1 + teinteLame * 0.09;
+      if (kind === 'parquet') luminance += lame % 2 === 0 ? 0.018 : -0.018;
+      luminance -= Math.max(bout, separateur) * 0.45;
+      const hauteur = borner(0.74 + veine * 0.16 - Math.max(bout, separateur) * 0.85);
+      return { luminance: borner(luminance, 0.4, 1), hauteur };
     }
     case 'moquette': {
-      // Fibres courtes sans joint : l ancien motif en dalles dessinait
-      // des coutures de 50 cm sur les sols et moirait de loin.
-      const fibre = bruitPeriodique(uu, vv, 72, 53) - 0.5;
-      const boucle = fbm(uu, vv, 6, 59) - 0.5;
+      /*
+       * Dalles de moquette : la fibre seule ne se lit qu a 1 m. A trois
+       * metres on ne voyait qu un tapis uniforme. La trame des dalles de
+       * 50 cm (quatre par tuile de 2 m) et le sens de pose alterné (trame
+       * plus sombre une dalle sur deux) donnent l echelle, comme dans un
+       * vrai open space.
+       */
+      const divisions = 4;
+      const tuile = (Math.floor(uu * divisions) + Math.floor(vv * divisions)) % 2;
+      const lignes = Math.max(joint(uu, divisions, 0.0035), joint(vv, divisions, 0.0035));
+      const fibre = bruitPeriodique(uu, vv, 96, 53) - 0.5;
+      const boucle = fbm(uu, vv, 8, 59) - 0.5;
       return {
-        luminance: borner(0.94 + fibre * 0.1 + boucle * 0.08, 0.6, 1),
-        hauteur: borner(0.62 + fibre * 0.35 + boucle * 0.2),
+        luminance: borner(
+          0.93 + fibre * 0.24 + boucle * 0.15 + (tuile === 0 ? 0.022 : -0.022) - lignes * 0.18,
+          0.45,
+          1,
+        ),
+        hauteur: borner(0.62 + fibre * 0.4 + boucle * 0.24 - lignes * 0.32),
       };
     }
     case 'tissu': {
@@ -496,10 +534,10 @@ export function valeurMotif(
       const trame = Math.sin(2 * Math.PI * vv * 26);
       const tissage = chaine * trame;
       const luminance =
-        0.93 + tissage * 0.045 + (fbm(uu, vv, 5, 23) - 0.5) * 0.05;
+        0.92 + tissage * 0.075 + (fbm(uu, vv, 5, 23) - 0.5) * 0.07;
       return {
         luminance: borner(luminance, 0.6, 1),
-        hauteur: borner(0.55 + tissage * 0.4),
+        hauteur: borner(0.55 + tissage * 0.45),
       };
     }
     case 'metal': {
@@ -507,24 +545,24 @@ export function valeurMotif(
       const lignes = bruitPeriodique(0.5, vv, 96, 29) - 0.5;
       const reflets = fbm(uu, vv, 3, 31) - 0.5;
       return {
-        luminance: borner(0.95 + lignes * 0.07 + reflets * 0.045, 0.65, 1),
-        hauteur: borner(0.6 + lignes * 0.5),
+        luminance: borner(0.94 + lignes * 0.13 + reflets * 0.06, 0.62, 1),
+        hauteur: borner(0.6 + lignes * 0.55),
       };
     }
     case 'pelouse': {
       const touffes = fbm(uu, vv, 7, 37);
       const brins = bruitPeriodique(uu, vv, 72, 41) - 0.5;
       return {
-        luminance: borner(0.86 + (touffes - 0.5) * 0.3 + brins * 0.12, 0.45, 1),
+        luminance: borner(0.86 + (touffes - 0.5) * 0.4 + brins * 0.2, 0.4, 1),
         hauteur: borner(touffes * 0.8 + brins * 0.3),
       };
     }
     case 'bitume': {
       const fond = fbm(uu, vv, 6, 43);
       const granulat = bruitPeriodique(uu, vv, 56, 47);
-      const eclat = granulat > 0.82 ? (granulat - 0.82) * 0.9 : 0;
+      const eclat = granulat > 0.82 ? (granulat - 0.82) * 1.1 : 0;
       return {
-        luminance: borner(0.88 + (fond - 0.5) * 0.16 + eclat, 0.5, 1),
+        luminance: borner(0.88 + (fond - 0.5) * 0.24 + eclat, 0.42, 1),
         hauteur: borner(fond * 0.7 + granulat * 0.3),
       };
     }
@@ -593,16 +631,38 @@ export function valeurMotif(
         hauteur: borner(touffes * 0.65 + feuilles * 0.45),
       };
     }
+    case 'beton': {
+      /*
+       * Beton coule des locaux techniques : deux banches par tuile de
+       * 2,4 m (1,2 m de haut), lignes de reprise sombres, trous de
+       * banche en quinconce et grain mineral. C est ce qui distingue un
+       * mur beton d un mur peint, sans photographie.
+       */
+      const mineral = fbm(uu, vv, 10, 91);
+      const nuances = fbm(uu, vv, 3, 97) - 0.5;
+      const rangee = Math.floor(vv * 2);
+      const reprise = joint(vv, 2, 0.006);
+      const hx = (uu * 4 + (rangee % 2) * 0.5) % 1 - 0.5;
+      const hy = (vv * 2) % 1 - 0.5;
+      const trou = borner(1 - Math.hypot(hx, hy * 2) / 0.2);
+      return {
+        luminance: borner(
+          0.9 + nuances * 0.18 + (mineral - 0.5) * 0.14 - reprise * 0.3 - trou * trou * 0.38,
+          0.42,
+          1,
+        ),
+        hauteur: borner(0.72 + (mineral - 0.5) * 0.3 - reprise * 0.6 - trou * trou * 0.4),
+      };
+    }
     default: {
-      // Grain de peinture / plastique : tres faible amplitude, grandes
-      // ondulations plutot que du bruit fin qui scintille.
+      // Grain de peinture / plastique : ondulation large et grain fin.
+      // Amplitude relevee (2026-12-29) : a +-4 % l enduit restait un
+      // aplat, meme de pres. Le plancher est garde a 0,82 pour ne pas
+      // creer de points sombres sur les grands murs clairs.
       const ondulation = fbm(uu, vv, 4, 53);
       const fin = bruitPeriodique(uu, vv, 48, 59) - 0.5;
-      // Amplitude renforcee x1,6 (refonte v4) : a l ancienne dose, le
-      // grain etait invisible et les surfaces peintes lisaient comme des
-      // aplats de couleur unie, surtout sur les petits objets.
       return {
-        luminance: borner(0.94 + (ondulation - 0.5) * 0.096 + fin * 0.04, 0.75, 1),
+        luminance: borner(0.94 + (ondulation - 0.5) * 0.13 + fin * 0.06, 0.82, 1),
         hauteur: borner(ondulation),
       };
     }
@@ -612,6 +672,7 @@ export function valeurMotif(
 /** Teinte legere par motif, multipliee a la couleur du materiau. */
 const TEINTE_MOTIF: Record<TextureProceduraleKind, readonly [number, number, number]> = {
   grain: [1, 1, 1],
+  beton: [1, 1, 1.01],
   dalles: [1, 1, 1.01],
   plafond: [1, 1, 1],
   parquet: [1.02, 0.99, 0.93],
@@ -629,6 +690,7 @@ const TEINTE_MOTIF: Record<TextureProceduraleKind, readonly [number, number, num
 /** Force du relief derive, selon le motif. */
 const RELIEF_MOTIF: Record<TextureProceduraleKind, number> = {
   grain: 0.35,
+  beton: 1.3,
   dalles: 1.6,
   plafond: 1.4,
   parquet: 1.1,
@@ -1343,9 +1405,9 @@ export class ThreeRenderer implements Renderer3D {
         // Relief dose par motif : le grain fin ne doit pas vibrer, les
         // dalles gardent leur joint lisible.
         const reliefParMotif: Record<string, number> = {
-          grain: 0.4, dalles: 0.5, plafond: 0.35, parquet: 0.45,
-          bois: 0.4, tissu: 0.35, moquette: 0.3, metal: 0.2,
-          pelouse: 0.5, bitume: 0.45, perfore: 0.55, ecran: 0.08,
+          grain: 0.4, beton: 0.55, dalles: 0.68, plafond: 0.5, parquet: 0.68,
+          bois: 0.5, tissu: 0.45, moquette: 0.46, metal: 0.26,
+          pelouse: 0.55, bitume: 0.5, perfore: 0.55, ecran: 0.08,
           feuillage: 0.65,
         };
         const relief = reliefParMotif[spec.texture] ?? 0.4;
@@ -1358,8 +1420,60 @@ export class ThreeRenderer implements Renderer3D {
         material.roughness = Math.min(1, (spec.roughness ?? 0.7) * 0.92);
       }
     }
+    if (spec.text) {
+      // Enseigne imprimee : la carte de texte remplace la surface unie.
+      const carte = this.etiquette(spec.text);
+      if (carte) material.map = carte;
+    }
     this.materials.set(key, material);
     return material;
+  }
+
+  /**
+   * Carte de texte d une enseigne : le nom de la salle, lisible depuis le
+   * couloir. Dessinee sur un canvas du navigateur, donc avec la vraie
+   * typographie systeme ; sans DOM (tests, rendu hors navigateur), la
+   * surface reste unie et rien ne casse.
+   */
+  private etiquette(text: string): THREE.Texture | undefined {
+    const cle = `etiquette:${text}`;
+    const existante = this.textures.get(cle);
+    if (existante) return existante;
+    if (typeof document === 'undefined') return undefined;
+    const largeur = 512;
+    const hauteur = 96;
+    const canvas = document.createElement('canvas');
+    canvas.width = largeur;
+    canvas.height = hauteur;
+    const contexte = canvas.getContext('2d');
+    if (!contexte) return undefined;
+    // Fond papier casse et encre bleu nuit : un panneau imprime, pas un
+    // ecran lumineux. Le contraste reste fort a dix metres.
+    contexte.fillStyle = '#efece4';
+    contexte.fillRect(0, 0, largeur, hauteur);
+    contexte.fillStyle = '#1d2a38';
+    contexte.textAlign = 'center';
+    contexte.textBaseline = 'middle';
+    let taille = 58;
+    const police = (px: number): string => `700 ${px}px "Segoe UI", "Helvetica Neue", Arial, sans-serif`;
+    contexte.font = police(taille);
+    // Un nom long (Centre de commandement) rapetisse au lieu d etre coupe.
+    while (taille > 26 && contexte.measureText(text).width > largeur - 44) {
+      taille -= 2;
+      contexte.font = police(taille);
+    }
+    contexte.fillText(text, largeur / 2, hauteur / 2 + 2);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.needsUpdate = true;
+    reglerTexture(texture, this.profile.anisotropie, this.texturesReglees);
+    this.textures.set(cle, texture);
+    return texture;
   }
 
   /**
