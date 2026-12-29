@@ -185,6 +185,8 @@ export const ASSETS: readonly AssetSpec[] = [
   realiste('etagere-ouverte', 'bibliotheque.gltf', 2.08, polyHaven('Gabriel Radic', 'Shelf_01')),
   realiste('etagere-large', 'etagere-metal.gltf', 2.14, polyHaven('James Ray Cock', 'steel_frame_shelves_01')),
   realiste('armoire-tiroirs', 'armoire-tiroirs.gltf', 1.881, polyHaven('Ulan Cabanilla', 'drawer_cabinet')),
+  // Validee par l utilisateur le 29 decembre 2026 pour la salle reseau.
+  realiste('etagere-acier-noir', 'etagere-acier-noir.glb', 2.142, polyHaven('James Ray Cock', 'steel_frame_shelves_02')),
   realiste('classeur', 'classeur.gltf', 1.3, polyPizza('J-Toastie', '9732ObD3OY')),
   realiste('imprimante', 'imprimante-copieur.gltf', 1.1, polyPizza('Bruno Oliveira', 'bgNnmejxBa-')),
 
