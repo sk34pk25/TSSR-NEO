@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { assetById, type AssetSpec } from './asset-registry.ts';
 import { degradeProfile, type QualityProfile } from './capabilities.ts';
+import { horizonFromBackground, skyGradient } from './sky.ts';
 import {
   easeInOut,
   lerpVec3,
@@ -1147,6 +1148,8 @@ export class ThreeRenderer implements Renderer3D {
   /** Noeuds dont le modele couvre tous les emplacements : primitive masquee. */
   private readonly modelesHabilles = new Set<string>();
   private environnement: THREE.Texture | undefined;
+  /** Fond en degrade, possede par le moteur et libere avec lui. */
+  private ciel: THREE.DataTexture | undefined;
   /** Facteur d echelle par modele, mesure une fois sur une pose de reference. */
   private readonly echelles = new Map<string, number>();
   /** Numero de scene : une reponse tardive ne doit pas polluer la suivante. */
@@ -1489,7 +1492,27 @@ export class ThreeRenderer implements Renderer3D {
     this.clonesRestants = this.profile.maxModelesClones;
     this.clonesUtilises = 0;
     this.ombreARefaire = true;
-    this.scene.background = couleur(description.background);
+    /*
+     * Fond en degrade plutot qu en aplat : la couleur declaree devient le
+     * zenith, le brouillard (ou a defaut un fond eclairci) donne l horizon.
+     * Le contrat de scene ne change pas : aucune donnee n est dupliquee.
+     */
+    this.ciel?.dispose();
+    this.ciel = new THREE.DataTexture(
+      skyGradient(
+        description.background,
+        description.fog ? description.fog.color : horizonFromBackground(description.background),
+      ),
+      2,
+      64,
+      THREE.RGBAFormat,
+    );
+    this.ciel.colorSpace = THREE.SRGBColorSpace;
+    this.ciel.magFilter = THREE.LinearFilter;
+    this.ciel.minFilter = THREE.LinearFilter;
+    this.ciel.generateMipmaps = false;
+    this.ciel.needsUpdate = true;
+    this.scene.background = this.ciel;
     if (description.fog) {
       /*
        * Brouillard dans tous les profils, plafonne au plan lointain :
@@ -2802,6 +2825,8 @@ export class ThreeRenderer implements Renderer3D {
     }
     this.texturesBase.clear();
     this.modelesHabilles.clear();
+    this.ciel?.dispose();
+    this.ciel = undefined;
     this.environnement?.dispose();
     this.environnement = undefined;
     this.chargeur.dispose();
