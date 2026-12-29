@@ -422,3 +422,20 @@ avoir vu l image, le nom et la raison. Aucun contrat de simulation ne change.
 
 Aucun autre objet du campus n est modifie. La verification complete du budget et du rendu
 reste celle de la CI de la branche.
+
+---
+
+## Mise a jour du 30 decembre 2026 (nuit) — chaise de travail en cuir brun validée
+
+Branche `feat/chaise-cuir-validee`. L utilisateur a validé Dining Chair 02 apres image,
+quantites, dimensions et raison. Aucun contrat de simulation ne change.
+
+| Sujet | Changement | Repere |
+| ----- | ---------- | ------ |
+| Modele | Dining Chair 02, James Ray Cock, Poly Haven, CC0 1.0 : cuir brun matelasse, dossier haut, pietement bois fonce, 43,4 x 57,6 x 97,3 cm, 22 013 triangles | `assets/3d/furniture/chaise-cuir-brun.glb` |
+| Optimisation | GLB binaire quantifie KHR_mesh_quantization, normales et UV normalisees, trois textures 512 px JPEG ; 439 964 octets, sous le plafond de 480 Kio par meuble | registre, tests CI |
+| Campus | l identifiant `chaise` pointe vers le nouveau GLB ; volumes passés a 0,434 x 0,973 x 0,576 m dans NEO Knowledge (3 poses), la salle reseau (1 pose a l etabli) et NEO Lab Builder (2 poses), soit 6 poses | `core/rendering/src/campus.ts`, `asset-registry.ts` |
+| Ancien modele | SchoolChair_01 bleu, Ethan Place, Poly Haven, n est plus servi ; le fichier reste archive dans le depot | `asset-registry.ts` |
+| Licence | CC0 1.0, auteur, dimensions et nombre de triangles verifies sur l API Poly Haven ; credit dans `asset.copyright` et `THIRD_PARTY_NOTICES.md` | registre, notices |
+
+La verification complete du budget et du rendu reste celle de la CI de la branche.
