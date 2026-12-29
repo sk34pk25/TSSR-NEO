@@ -3,8 +3,8 @@
 > Ce document est la memoire du projet. Il ne contient **aucun secret**.
 > Il doit toujours etre verifie contre le depot reel avant d etre cru sur parole.
 
-**Derniere mise a jour :** 2026-09-10 (reconstruction du campus, V0.5)
-**Version du Core :** 0.5.0
+**Derniere mise a jour :** 2026-12-29 (audit du depot — voir « Mise a jour du 29 decembre 2026 » en fin de document)
+**Version du Core :** 0.5.0 (jalon documentaire ; la constante `CORE_VERSION` affichee dans Diagnostics reste 0.1.0)
 **Version des contrats :** 1
 **Version de l API Core exposee aux modules :** 1.0.0
 
@@ -269,3 +269,32 @@ Deux chantiers restent ouverts sans dependance :
    completer l ADR 0002 sur la degradation ;
 2. brancher un service de synchronisation reel, la file et la fusion de conflit
    etant deja testees.
+
+
+---
+
+## Mise a jour du 29 decembre 2026
+
+> Section ajoutee lors de l'audit du depot (voir `docs/audit-repo-2026-12-29.md`).
+> Les sections precedentes, figees au 2026-09-10 (V0.5), n'ont pas ete reecrites.
+
+**Ce qui a change depuis le 2026-09-10** (39 commits, jusqu'au 15 decembre 2026) :
+
+| Domaine | Livraison | Repere |
+| ------- | --------- | ------ |
+| Campus 3D | refonte V3 puis V4 : portes automatiques, exterieur hybride, AZERTY et manettes, objets instancies, textures harmonisees, objets aux murs | commits 28dd652, 7cf94ee |
+| Postes | un vrai mini Linux par poste (emulateur v86, noyau Buildroot, 41 commandes bash), relie au campus | commits ef1c2ab, c73edcb, d5aaa24 |
+| Personnages | dialogue libre ecrit ; bibliotheque locale du cours ; Qwen3-0.6B local (ONNX, WebGPU q4f16 ~355 Mo ou WASM q4 ~403 Mo) ; micro et modele distant retires | commits 0b18c76, 54e436d, a2f7c2c |
+| Correctifs | DHCP atomique sous charge, pilotage du campus, AZERTY, ticket/revision/XP | commits 7254bcb, 3432af3 |
+
+**Chiffres releves le 2026-12-29 (analyse statique du depot, pas une execution) :**
+
+- 34 fichiers de test, 453 cas declares (`it`/`test`), 9 359 lignes de test ;
+- 164 fichiers TypeScript hors tests, 41 266 lignes ; 574 fichiers versionnes, 48,8 Mo ;
+- 41 commandes bash (le README en annoncait 35) et 28 cmdlets PowerShell ;
+- budgets de performance : total servi porte a 13 700 Ko (commentaire de `scripts/check-budgets.mjs`).
+
+**Points ouverts mis au jour par l'audit** : integration continue instable (8 succes, 9 echecs,
+8 annulations sur les 25 dernieres executions de `main`), 10 PR Dependabot non traitees,
+documentation de securite a completer sur les telechargements du modele local, fichier LICENSE
+absent (ajoute). Le detail et le plan d'action sont dans `docs/audit-repo-2026-12-29.md`.
