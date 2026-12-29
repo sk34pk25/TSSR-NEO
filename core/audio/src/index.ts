@@ -134,21 +134,33 @@ export interface AmbienceProfile {
   cutoff: number;
   /** Niveau du lit, entre 0 et 1. */
   gain: number;
+  /**
+   * Hauteur d un bourdonnement continu, en hertz. Absent : aucun.
+   *
+   * Un bruit filtre seul ne distingue pas une salle machine d un hall : le
+   * bourdon des transformateurs et des ventilateurs est ce qui donne a un
+   * local technique son identite, sans ajouter un octet au chargement.
+   */
+  hum?: number;
+  /** Niveau du bourdonnement, entre 0 et 1. */
+  humGain?: number;
 }
 
-export type AmbienceName = 'neutre' | 'hall' | 'bureau' | 'technique' | 'calme' | 'atelier';
+export type AmbienceName = 'neutre' | 'hall' | 'bureau' | 'technique' | 'calme' | 'atelier' | 'detente';
 
 export const AMBIENCES: Record<AmbienceName, AmbienceProfile> = {
   neutre: { cutoff: 620, gain: 0.25 },
   // Un hall carrele porte loin et reste grave.
-  hall: { cutoff: 420, gain: 0.22 },
+  hall: { cutoff: 420, gain: 0.22, hum: 55, humGain: 0.035 },
   // Un plateau de bureaux : rumeur sourde, presque rien.
   bureau: { cutoff: 520, gain: 0.16 },
   // Une salle machine est bruyante et aigue : ce sont les ventilateurs.
-  technique: { cutoff: 2100, gain: 0.42 },
+  technique: { cutoff: 2100, gain: 0.42, hum: 100, humGain: 0.07 },
   // Une salle de documentation doit s entendre comme silencieuse.
   calme: { cutoff: 340, gain: 0.09 },
-  atelier: { cutoff: 900, gain: 0.24 },
+  atelier: { cutoff: 900, gain: 0.24, hum: 120, humGain: 0.04 },
+  // Espace personnel : plus feutre qu un plateau de bureaux, sans etre muet.
+  detente: { cutoff: 470, gain: 0.12 },
 };
 
 /** Reglages d une execution ponctuelle d un son. */
@@ -372,10 +384,32 @@ export class AudioEngine {
     filter.connect(gain);
     gain.connect(bus);
     source.start();
+    /*
+     * Bourdon propre au lieu : branche sur le gain du lit, il suit donc la
+     * proximite et les changements de piece comme le reste de l ambiance.
+     * Le garde-fou couvre les contextes de test qui ne synthetisent pas.
+     */
+    let arreterBourdon: (() => void) | undefined;
+    if (profil.hum !== undefined && typeof context.createOscillator === 'function') {
+      const oscillateur = context.createOscillator();
+      oscillateur.type = 'sine';
+      oscillateur.frequency.value = profil.hum;
+      const niveau = context.createGain();
+      niveau.gain.value = profil.humGain ?? 0.04;
+      oscillateur.connect(niveau);
+      niveau.connect(gain);
+      oscillateur.start();
+      arreterBourdon = () => oscillateur.stop();
+    }
     this.ambienceFilter = filter;
     this.ambienceGain = gain;
     this.ambienceName = ambience;
-    this.ambienceSource = { stop: () => source.stop() };
+    this.ambienceSource = {
+      stop: () => {
+        source.stop();
+        arreterBourdon?.();
+      },
+    };
     return true;
   }
 
