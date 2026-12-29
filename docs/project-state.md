@@ -365,3 +365,21 @@ Branche `feat/vivacite-personnages`. Aucun contrat de simulation ne change ; les
 
 Tests ajoutes : `tests/vivacite-personnages.test.ts` (10 cas). Executes localement avec le
 harnais Node ; la verification complete reste celle de la CI de la branche.
+
+
+---
+
+## Mise a jour du 29 decembre 2026 (soir) — peau et vetements naturels des personnages
+
+Branche `fix/peau-naturelle-personnages`. Les personnages Rocketbox ne brillent plus comme du vernis.
+
+| Sujet | Changement | Repere |
+| ----- | ---------- | ------ |
+| Cause | les cartes metal/rugosite glTF d origine ont un canal G (rugosite) quasi noir (moyenne 0,05 sur les visages) : la rugosite finale, produit du facteur par la carte, tombait a quelques centiemes et refletait la lumiere et l environnement | `core/rendering/src/apparence-personnages.ts` |
+| Peau | la carte defaillante est remplacee par une rugosite mate de 0,72 a 0,90 avec un fin relief de pores genere proceduralement (trois echelles de bruit, texture tuilable), applique en roughnessMap et bumpMap ; environnement a 0,16 et specularite abaissee | `apparence-personnages.ts`, `three-renderer.ts` |
+| Vetements | rugosite de tissu de 0,78 a 0,94 avec une trame croisee discrete en micro-relief, environnement a 0,20, metal a zero | `apparence-personnages.ts` |
+| Cheveux et cils | carte retiree, rugosite 0,72, environnement a 0,22 | `apparence-personnages.ts` |
+| Lunettes | reflet conserve : matiere verre non modifiee | `apparence-personnages.ts` |
+| Application | uniquement aux assets de categorie `characters`, apres harmonisation et avant conversion Lambert ; reglage idempotent, les clones partagent le meme materiau | `three-renderer.ts` |
+
+Tests ajoutes : `tests/apparence-personnages.test.ts` (14 cas : classement des matieres, determinisme et bornes des micro-textures, application peau/tissu/cheveux/lunettes, idempotence, materiaux physiques et Lambert). La verification complete reste celle de la CI de la branche.
