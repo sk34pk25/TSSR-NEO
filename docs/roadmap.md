@@ -167,6 +167,20 @@ direction artistique dans `docs/art-direction.md`.
 
 ---
 
+## Phase 6 quinquies — Decembre 2026 : campus V4, postes Linux, personnages (livree)
+
+> Section ajoutee le 2026-12-29 lors de l'audit du depot ; les etats reposent sur l'historique Git.
+
+| Jalon | Etat |
+| ----- | ---- |
+| Refonte 3D V3 : portes automatiques, exterieur hybride, AZERTY et manettes | fait (28dd652) |
+| Refonte 3D V4 : objets instancies, textures harmonisees, objets aux murs, assise corrigee | fait (7cf94ee) |
+| Postes : vrai mini Linux par poste (emulateur v86, noyau Buildroot) relie au campus | fait (ef1c2ab) ; voir docs/postes-linux.md |
+| Dialogue libre des personnages : bibliotheque locale, Qwen3-0.6B local, micro et modele distant retires | fait (0b18c76 a a2f7c2c) ; voir docs/llm-personnages.md |
+| Stabilite : DHCP atomique sous charge, pilotage du campus, AZERTY | fait (7254bcb, 3432af3) |
+
+---
+
 ## Phase 7 — Contenu et outillage pedagogique
 
 Modules de cours supplementaires, editeur de laboratoire complet, journee de travail simulee,

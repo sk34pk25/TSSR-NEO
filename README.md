@@ -25,7 +25,7 @@ Un port place dans le mauvais VLAN casse reellement la connectivite, et le moteu
 comptes et groupes, services avec dependances et mode de demarrage, journaux, processus, redemarrage
 (seuls les services en demarrage automatique repartent).
 
-**Terminal** — 35 commandes de type bash et 28 cmdlets de type PowerShell reellement interpretees,
+**Terminal** — 41 commandes de type bash et 28 cmdlets de type PowerShell reellement interpretees,
 avec tubes, redirections et elevation ponctuelle par `sudo`. Une commande non implementee est refusee
 explicitement plutot que simulee.
 
@@ -36,6 +36,8 @@ explicitement plutot que simulee.
 changements avec refus d approbation si le plan de retour arriere manque), supervision par sondes
 executees contre l etat reel, brassage physique creant et detruisant de vrais liens, sauvegarde avec
 integrite verifiee et chaines incrementales, virtualisation, cloud, deploiement, administration a distance.
+
+**Postes Linux et personnages** — chaque poste ouvre un vrai mini Linux (emulateur v86, noyau Buildroot) relie au campus ; six personnages animes dialoguent librement (bibliotheque locale du cours, puis Qwen3-0.6B execute dans le navigateur).
 
 ---
 
