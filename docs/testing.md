@@ -45,5 +45,10 @@ budget bloque la publication.
 
 ## Lacunes assumees
 
-Composants React, service worker, accessibilite automatisee et captures visuelles ne sont pas
-encore couverts. Voir la phase 3 de `docs/roadmap.md`.
+> Mise a jour du 2026-12-29 : ce paragraphe datait de la phase 1 et n'est plus exact.
+> Les composants React (`tests/ui/`), l'accessibilite automatisee, les captures visuelles et le
+> service worker sont desormais couverts par la campagne de bout en bout
+> (voir `docs/testing-e2e.md`) et la phase 3 de `docs/roadmap.md` est terminee.
+>
+> Restent non couverts par une execution reelle : le rendu 3D WebGL dans un navigateur avec GPU
+> et le LLM embarque (tests unitaires et simulations seulement).
