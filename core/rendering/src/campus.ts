@@ -643,7 +643,9 @@ function enveloppe(zone: CampusZone): Piece {
     kind: 'box',
     position: [cx, DOOR_HEIGHT + 0.3, zSign],
     size: [DOOR_WIDTH * 0.78, 0.3, 0.04],
-    material: MATERIALS.stratifieBlanc,
+    // Le nom de la salle est imprime sur le panneau par le moteur (carte de
+    // texte) : lisible depuis le couloir, au lieu de deux traits abstraits.
+    material: { ...MATERIALS.stratifieBlanc, text: zone.name },
     static: true,
     interactive: {
       kind: 'sign',
@@ -652,17 +654,6 @@ function enveloppe(zone: CampusZone): Piece {
       description: zone.purpose,
     },
   });
-  // Nom imprime en lignes sombres : un panneau blanc vide ne dit rien.
-  for (const [i, largeurLigne] of [0.62, 0.42].entries()) {
-    nodes.push(
-      boite(
-        `${zone.id}-sign-texte-${i}`,
-        [cx - DOOR_WIDTH * 0.3 + (DOOR_WIDTH * largeurLigne) / 2, DOOR_HEIGHT + 0.36 - i * 0.13, zSign + (zone.doorSide === 'south' ? 0.025 : -0.025)],
-        [DOOR_WIDTH * largeurLigne, 0.055, 0.012],
-        MATERIALS.plastiqueSombre,
-      ),
-    );
-  }
   nodes.push(
     boite(
       `${zone.id}-sign-filet`,
@@ -808,6 +799,7 @@ function enveloppe(zone: CampusZone): Piece {
     }
   }
   nodes.push(...luminaires(zone.id, positions));
+  nodes.push(...secondOeuvre(zone));
 
   return { nodes, colliders };
 }
@@ -2099,6 +2091,79 @@ function pointsDInteraction(zone: CampusZone): Scene3DNode[] {
  * « boites posees dans une boite ». Tout est procedural et compacte par
  * materiau : aucun appel de rendu supplementaire notable.
  */
+/**
+ * Second oeuvre : les details qui font qu une piece a ete construite.
+ *
+ * Une piece n a jamais que des murs nus et des luminaires : on y trouve des
+ * grilles de soufflage en plafond, un detecteur de fumee, un interrupteur a
+ * cote de la porte et des prises murales. Ces piecettes sont volontairement
+ * dans des materiaux deja presents (treillis perfore, stratifie blanc) pour
+ * etre regroupees avec l existant : aucun appel de rendu supplementaire.
+ */
+export function secondOeuvre(zone: CampusZone): Scene3DNode[] {
+  const [cx, , cz] = zone.center;
+  const [largeur, profondeur] = zone.size;
+  const demiL = largeur / 2;
+  const demiP = profondeur / 2;
+  const versCouloir = zone.doorSide === 'south' ? 1 : -1;
+  const zPorte = cz + versCouloir * demiP;
+  const nodes: Scene3DNode[] = [];
+
+  // Grilles de soufflage : deux par piece, en quinconce loin des luminaires.
+  const grilles: [number, number][] = [
+    [cx - demiL * 0.55, cz - versCouloir * demiP * 0.4],
+    [cx + demiL * 0.55, cz + versCouloir * demiP * 0.1],
+  ];
+  for (const [i, [x, z]] of grilles.entries()) {
+    nodes.push(
+      boite(
+        `${zone.id}-ventilation-${i}`,
+        [x, ROOM_HEIGHT - 0.075, z],
+        [0.72, 0.05, 0.42],
+        MATERIALS.climPerforee,
+      ),
+    );
+  }
+
+  // Detecteur de fumee : un cylindre blanc sobre au plafond, dans l axe.
+  nodes.push({
+    id: `${zone.id}-detecteur-fumee`,
+    kind: 'cylinder',
+    position: [cx, ROOM_HEIGHT - 0.07, cz + versCouloir * demiP * 0.28],
+    radius: 0.055,
+    height: 0.04,
+    material: MATERIALS.stratifieBlanc,
+    static: true,
+  });
+
+  // Interrupteur : sur le retour de mur a droite de la porte, a main droite
+  // en entrant. Le bandeau [1.10, 1.55] entre porte et imposte est plein.
+  const xInterrupteur = cx + 1.34;
+  const zSurface = zPorte - versCouloir * (THICKNESS / 2 + 0.012);
+  nodes.push(
+    boite(`${zone.id}-interrupteur`, [xInterrupteur, 1.24, zSurface], [0.09, 0.12, 0.024], MATERIALS.stratifieBlanc),
+    boite(
+      `${zone.id}-interrupteur-bascule`,
+      [xInterrupteur, 1.24, zSurface - versCouloir * 0.014],
+      [0.038, 0.06, 0.012],
+      MATERIALS.plastiqueClair,
+    ),
+  );
+
+  // Prises murales : une sur chaque mur lateral, a hauteur de plinthe haute.
+  for (const [i, signe] of ([-1, 1] as const).entries()) {
+    nodes.push(
+      boite(
+        `${zone.id}-prise-${i}`,
+        [cx + signe * (demiL - THICKNESS / 2 - 0.012), 0.32, cz + (i === 0 ? -demiP * 0.35 : demiP * 0.2)],
+        [0.024, 0.085, 0.085],
+        MATERIALS.stratifieBlanc,
+      ),
+    );
+  }
+  return nodes;
+}
+
 function detailsZone(zone: CampusZone): Piece {
   const [cx, , cz] = zone.center;
   const [largeur, profondeur] = zone.size;
