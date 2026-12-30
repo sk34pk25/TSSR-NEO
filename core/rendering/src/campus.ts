@@ -1115,8 +1115,8 @@ function amenagement(zone: CampusZone): Piece {
         objet(
           `${zone.id}-banque`,
           'comptoir-accueil',
-          [{ position: [cx - 1.4, 0, fond + versCouloir * 0.2], yaw: 0 }],
-          { kind: 'box', size: [2.2, 1.058, 0.97] },
+          [{ position: [cx - 1.4, 0, fond + versCouloir * 0.28], yaw: 0 }],
+          { kind: 'box', size: [1.9, 0.904, 0.64] },
           MATERIALS.boisFonce,
         ),
         objet(
@@ -1899,10 +1899,11 @@ function pointsDInteraction(zone: CampusZone): Scene3DNode[] {
     yaw: number,
     libelle: string,
     posteId: string,
+    reglage: { decalage?: Vec3 } = {},
   ): void => {
     const c = Math.cos(yaw);
     const sn = Math.sin(yaw);
-    const decalage: Vec3 = [-0.05, 0.95, -0.2];
+    const decalage: Vec3 = reglage.decalage ?? [-0.05, 0.95, -0.2];
     nodes.push({
       id,
       kind: 'box',
@@ -1953,13 +1954,16 @@ function pointsDInteraction(zone: CampusZone): Scene3DNode[] {
 
   switch (zone.id) {
     case 'reception':
-      // Ecran sur la banque d accueil, du cote de Lea.
+      // Le comptoir arrondi offre deux cuvettes basses a 0,63 m de part et
+      // d autre d un montant central : le poste de Lea tient dans celle de
+      // gauche, la seule assez large pour l ecran et le clavier reunis.
       poste(
         `${zone.id}-poste-interactif`,
-        [cx - 1.4, 0, fond + versCouloir * 0.2],
+        [cx - 1.4, 0, fond + versCouloir * 0.28],
         0,
         'Poste de Lea Moreau (accueil)',
         'pc-lea',
+        { decalage: [-0.34, 0.797, -0.055] },
       );
       break;
     case 'offices':
@@ -2314,9 +2318,11 @@ function detailsZone(zone: CampusZone): Piece {
         boite(`${zone.id}-tele-support`, [droite - 0.13, 1.72, cz - versCouloir * 1.6], [0.08, 0.5, 0.5], MATERIALS.menuiserie),
       );
       return fusionner({ nodes, colliders }, ...piecesDetails,
-        // Ecran et clavier sur la banque, face a Lea derriere le comptoir.
-        objet(`${zone.id}-ecran-comptoir`, 'ecran', [{ position: [cx - 1.9, 1.06, fond - versCouloir * 0.02], yaw: Math.PI }], { kind: 'box', size: [0.55, 0.416, 0.17] }, MATERIALS.ecranAllume),
-        objet(`${zone.id}-clavier-comptoir`, 'clavier', [{ position: [cx - 1.9, 1.065, fond + versCouloir * 0.32], yaw: Math.PI }], { kind: 'box', size: [0.45, 0.017, 0.17] }, MATERIALS.plastiqueSombre),
+        // Ecran et clavier (echelle 0,8) dans la cuvette basse gauche a
+        // 0,629 m du comptoir arrondi : ecran cote fond, clavier devant Lea,
+        // tous deux entierement hors du rebord sureleve a 0,904 m.
+        objet(`${zone.id}-ecran-comptoir`, 'ecran', [{ position: [cx - 1.74, 0.631, fond + versCouloir * 0.225], yaw: Math.PI, echelle: 0.8 }], { kind: 'box', size: [0.55, 0.416, 0.17] }, MATERIALS.ecranAllume),
+        objet(`${zone.id}-clavier-comptoir`, 'clavier', [{ position: [cx - 1.74, 0.636, fond + versCouloir * 0.366], yaw: Math.PI, echelle: 0.8 }], { kind: 'box', size: [0.45, 0.017, 0.17] }, MATERIALS.plastiqueSombre),
         objet(`${zone.id}-tele`, 'televiseur', [{ position: [droite - 0.2, 1.42, cz - versCouloir * 1.6], yaw: -Math.PI / 2 }], { kind: 'box', size: [1.4, 0.824, 0.14] }, MATERIALS.ecranAllume, { sansCollider: true }),
       );
     }
