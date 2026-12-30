@@ -210,7 +210,7 @@ function construire(): readonly NpcSpec[] {
     nom: 'Lea Moreau',
     role: 'accueil',
     zoneId: 'reception',
-    position: dans('reception', -1.4, -3.65),
+    position: dans('reception', -1.74, -3.65),
     orientation: 0,
     activite: 'debout',
     tache: 'accueillir',
