@@ -455,3 +455,17 @@ Branche `feat/chaise-cuir-validee`, qui porte aussi le bureau approuve separemen
 | Budget | le cumul des deux ajouts valides depasse le plafond precedent de 130 Ko gzip malgre le nettoyage ; enveloppe Objets 3D portee de 3 600 a 3 800 Ko gzip et total servi de 13 700 a 13 900 Ko, autres enveloppes inchangees ; mesure CI attendue sous 3 800 et total reel autour de 10,3 Mo, tres sous l enveloppe | `scripts/check-budgets.mjs`, `docs/postes-linux.md` |
 
 Le detail des mesures finales et la publication restent attestes par la CI de la branche puis de main.
+
+## Mise a jour du 30 decembre 2026 (nuit) — plantes hautes et tableaux encadrés validés
+
+Branche dediee `feat/plantes-deco-validees`, apres la fusion de la chaise et du bureau, et validation individuelle par l utilisateur.
+
+| Sujet | Changement | Repere |
+| ----- | ---------- | ------ |
+| Plante haute | Potted Plant 01, Rico Cilliers, Poly Haven CC0 : 1,336 m, tiges dressees, feuilles festonnees, pot terre cuite a piedestal ; six poses validees : accueil 2, espace personnel 2, extremites du couloir 2 ; les huit autres pots restent Potted Plant 02 | registre `plante-pot-01`, campus helper et couloir |
+| Optimisation plante | Graviers du dessus de terre omis (57 k triangles invisibles a l echelle de la piece), pot et tige conserves, feuillage simplifie par meshoptimizer avec UV et normales conserves de 106 900 a 10 451 triangles (erreur 0,0062) ; total 22 899 triangles, 15 901 sommets ; GLB 457 896 octets, gzip 300,9 Ko, textures 256 px (62 239 octets de JPEG) pour rester sous le plafond par fichier de 480 Kio | `plante-haute-terracotta.glb` |
+| Tableau | Hanging Picture Frame 02, James Ray Cock, Poly Haven CC0 : cadre bois blanc vieilli avec aquarelle reelle, 0,752 x 0,500 x 0,033 m ; remplace les trois cadres au visuel gris de maquette Ray Homes : NEO Knowledge 1 et couloir 2 | registre `cadre-aquarelle`, trois noeuds campus |
+| Optimisation tableau | Trois primitives d origine (aquarelle, cadre, vitrage) conservees, geometrie quantifiee KHR_mesh_quantization, textures 512 px JPEG ; 3 678 triangles, 213 156 octets, gzip 167,3 Ko | `cadre-aquarelle-bois-blanc.glb` |
+| Budget | Les deux ajouts valides pesent 375,0 Ko gzip nets du cadre retire (plante 300,9 + cadre 167,3 - ancien cadre 93,2). L enveloppe Objets 3D passe de 3 800 a 4 200 Ko gzip et le total servi de 13 900 a 14 300 Ko, autres enveloppes inchangees ; mesure attendue 4 036 Ko d objets, marge 164 Ko | `scripts/check-budgets.mjs`, `docs/postes-linux.md` |
+
+Les mesures finales sont attestees par la CI.
