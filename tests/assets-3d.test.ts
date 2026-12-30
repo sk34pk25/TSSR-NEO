@@ -75,8 +75,10 @@ describe('fichiers de modeles', () => {
     // Ces fichiers ne sont jamais dans le chargement initial, mais ils doivent
     // rester telechargeables sur une connexion ordinaire. L enveloppe couvre
     // les six personnages Rocketbox (environ 5,9 Mo) et les objets realistes
-    // (environ 4,6 Mo), charges par distance zone par zone.
-    expect(Math.round(total / 1024)).toBeLessThan(14000);
+    // (environ 4,6 Mo), charges par distance zone par zone. Enveloppe relevee
+    // de 14 000 a 14 500 Kio apres les ajouts valides plante haute et tableau,
+    // mesures a 14 039 Kio ; ces fichiers restent hors chargement initial.
+    expect(Math.round(total / 1024)).toBeLessThan(14500);
   });
 });
 
