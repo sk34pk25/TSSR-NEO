@@ -33,6 +33,7 @@ const TOLERANCE = 0.02;
 /** Modeles poses au sol controles (les exemplaires sur meuble sont ignores). */
 const ASSETS_SOL = new Set([
   'plante-pot',
+  'plante-pot-01',
   'carton-ferme',
   'carton-ouvert',
   'corbeille',

@@ -180,6 +180,17 @@ export const ASSETS: readonly AssetSpec[] = [
   realiste('table-basse', 'table-ronde-marbre.glb', 0.491, polyHaven('Ulan Cabanilla', 'coffee_table_round_01')),
   realiste('televiseur', 'tv-plate.gltf', 0.824, polyPizza('Alex Safayan', 'cQ6pt8VHR7G'), 'props'),
   realiste('plante-pot', 'plante-pot.gltf', 0.84, polyHaven('Rico Cilliers', 'potted_plant_02')),
+  // Validee par l utilisateur le 30 decembre 2026 pour six emplacements :
+  // accueil, espace personnel et deux extremites du couloir. Les huit autres
+  // pots conservent Potted Plant 02. Feuillage simplifie par meshoptimizer
+  // avec conservation des UV et normales ; petits graviers internes omis.
+  realiste('plante-pot-01', 'plante-haute-terracotta.glb', 1.336, {
+    id: 'CC0-1.0',
+    auteur: 'Rico Cilliers',
+    source: 'https://polyhaven.com/a/potted_plant_01',
+    modification:
+      'Geometrie quantifiee KHR_mesh_quantization, textures 256 px, graviers du dessus de terre omis et feuillage simplifie par meshoptimizer de 106 900 a 10 451 triangles (erreur 0,0062) en conservant UV et normales',
+  }),
 
   // ------------------------------------------------------- rangements
   realiste('etagere-large', 'etagere-metal.gltf', 2.14, polyHaven('James Ray Cock', 'steel_frame_shelves_01')),
@@ -215,7 +226,15 @@ export const ASSETS: readonly AssetSpec[] = [
   realiste('fontaine-eau', 'fontaine-eau.gltf', 1.0, polyPizza('J-Toastie', 'zWi9p5FSxD')),
   realiste('extincteur', 'extincteur.gltf', 0.658, polyHaven('UM JOORIN', 'korean_fire_extinguisher_01'), 'props'),
   realiste('horloge', 'horloge-murale.gltf', 0.32, polyHaven('PierreB3D', 'wall_clock'), 'props'),
-  realiste('cadre-affiche', 'cadre-affiche.gltf', 0.841, polyHaven('James Ray Cock', 'hanging_picture_frame_01'), 'props'),
+  // Valide le 30 decembre 2026 pour les trois emplacements muraux : une oeuvre
+  // reelle remplace le visuel de maquette gris Ray Homes.
+  realiste('cadre-aquarelle', 'cadre-aquarelle-bois-blanc.glb', 0.5, {
+    id: 'CC0-1.0',
+    auteur: 'James Ray Cock',
+    source: 'https://polyhaven.com/a/hanging_picture_frame_02',
+    modification:
+      'Geometrie quantifiee KHR_mesh_quantization et textures 512 px en JPEG ; cadre, aquarelle et vitrage d origine',
+  }, 'props'),
 
   // ---------------------------------------------------------- exterieur
   realiste('banc-exterieur', 'banc-exterieur.gltf', 0.889, polyHaven('Kirill Sannikov', 'painted_wooden_bench'), 'environment'),
