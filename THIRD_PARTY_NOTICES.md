@@ -86,7 +86,7 @@ metal_office_desk (Ulan Cabanilla), desk_lamp_arm_01 (Yann Kervran,
 Kuutti Siitonen), potted_plant_02
 (Rico Cilliers), steel_frame_shelves_01
 (James Ray Cock), drawer_cabinet (Ulan Cabanilla), SchoolDesk_01 (Ethan Place), korean_fire_extinguisher_01 (UM JOORIN),
-wall_clock (PierreB3D), hanging_picture_frame_01 (James Ray Cock),
+wall_clock (PierreB3D), 
 painted_wooden_bench (Kirill Sannikov), street_lamp_01 (Josh Dean).
 
 **Poly Pizza, CC0 1.0** — https://poly.pizza : Reception Desk et Pine Tree
@@ -126,6 +126,15 @@ source https://mint.gg/free-3d-models/wooden-office-desk ; genere par Mint Model
 attribution non requise, credit conserve. Geometrie quantifiee et textures 512 px.
 L ancien SchoolDesk_01 (Ethan Place, Poly Haven) n est plus servi. Shelf_01
 (Gabriel Radic) est retire du registre : il n etait place dans aucune salle.
+
+Plantes et decoration, validees separement le 30 decembre 2026, Poly Haven CC0 1.0 :
+potted_plant_01 (Rico Cilliers) pour six pots hauts (accueil, espace personnel,
+extremites du couloir), geometrie quantifiee, graviers du dessus omis et feuillage
+simplifie par meshoptimizer avec UV et normales conserves ; hanging_picture_frame_02
+(James Ray Cock) pour les trois cadres muraux de NEO Knowledge et du couloir, oeuvre
+et cadre d origine conserves, geometrie quantifiee et textures 512 px. L ancien
+hanging_picture_frame_01 (visuel de maquette Ray Homes) n est plus servi ; potted_plant_02
+reste servi sur les huit autres pots.
 
 Petits accessoires sans equivalent libre credible (cartons, livres, machine
 a cafe, radio, enceinte, corbeille, portemanteau, petites plantes) : Kenney Furniture Kit, CC0, conserve.
