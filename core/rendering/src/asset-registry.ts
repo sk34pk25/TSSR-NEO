@@ -165,7 +165,18 @@ export const ASSETS: readonly AssetSpec[] = [
   realiste('tour-pc', 'tour-pc.gltf', 0.335, polyPizza('CreativeTrio', '7KNoiQlSxi', true), 'hardware'),
 
   // ------------------------------------------------- accueil et detente
-  realiste('comptoir-accueil', 'comptoir-accueil.gltf', 1.058, polyPizza('Quaternius', 'zpURbFzEbv', true)),
+  // Valide par l utilisateur le 30 decembre 2026 : le comptoir low-poly Quaternius
+  // (Counter Straight, 464 triangles, aplat de bois brun) cede sa place a un
+  // comptoir arrondi blanc mat a facade bois, avec banque surelevee. Geometrie
+  // simplifiee par meshoptimizer avec UV et normales conserves pour tenir dans
+  // l enveloppe d objets 3D sans nouvelle hausse.
+  realiste('comptoir-accueil', 'comptoir-accueil-blanc-bois.glb', 0.904, {
+    id: 'CC0-1.0',
+    auteur: 'Mint Modeler (Mint)',
+    source: 'https://mint.gg/free-3d-models/reception-desk',
+    modification:
+      'Geometrie simplifiee par meshoptimizer de 19 574 a 8 000 triangles (erreur 0,000646) en conservant UV et normales, quantification KHR_mesh_quantization et textures 512 px en JPEG',
+  }),
   // Remplacements valides un par un par l utilisateur (decembre 2026) :
   // canape contemporain gris clair Amazon Berkeley Objects (CC BY 4.0),
   // fauteuil lounge et table ronde en marbre Poly Haven (CC0 1.0).

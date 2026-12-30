@@ -62,8 +62,8 @@ script de budgets (`gzipSync`) :
 Enveloppe de budget retenue : **5800 Ko gzip** (mesure reelle
 ~2500 Ko, soit environ 2,5 Mo telecharges a la premiere ouverture d un
 poste, large marge), ajoutee au total servi
-qui passe de 8500 a 14300 Ko (400 initial + 500 JS paresseux +
-3400 personnages + 4200 objets 3D + 5800 Linux).
+qui passe de 8500 a 14500 Ko (400 initial + 500 JS paresseux +
+3400 personnages + 4400 objets 3D + 5800 Linux).
 
 L image est deja compressee en interne, d ou un gzip presque egal au
 brut : c est elle qui fait l essentiel du telechargement, une seule

@@ -469,3 +469,17 @@ Branche dediee `feat/plantes-deco-validees`, apres la fusion de la chaise et du 
 | Budget | Les deux ajouts valides pesent 375,0 Ko gzip nets du cadre retire (plante 300,9 + cadre 167,3 - ancien cadre 93,2). L enveloppe Objets 3D passe de 3 800 a 4 200 Ko gzip et le total servi de 13 900 a 14 300 Ko, autres enveloppes inchangees ; mesure attendue 4 036 Ko d objets, marge 164 Ko. Le plafond de l enveloppe brute des modeles dans `tests/assets-3d.test.ts` passe de 14 000 a 14 500 Kio (mesure 14 039 Kio) | `scripts/check-budgets.mjs`, `docs/postes-linux.md`, `tests/assets-3d.test.ts` |
 
 Les mesures finales sont attestees par la CI.
+
+
+## Mise a jour du 30 decembre 2026 — comptoir d accueil arrondi validé
+
+Branche dediee `feat/comptoir-accueil-valide`, apres la publication des plantes et tableaux, et validation individuelle par l utilisateur (« Oui, remplace-le »).
+
+| Sujet | Changement | Repere |
+| ----- | ---------- | ------ |
+| Comptoir d accueil | Reception Desk, Mint Modeler (Mint), CC0 1.0 : comptoir arrondi blanc mat a facade bois et banque surelevee, 1,899 x 0,904 x 0,631 m ; remplace Counter Straight (Quaternius, Poly Pizza), 464 triangles et aplat brun | registre `comptoir-accueil`, `comptoir-accueil-blanc-bois.glb`, crédit dans `THIRD_PARTY_NOTICES.md` |
+| Optimisation comptoir | geometrie simplifiee par meshoptimizer de 19 574 a 8 000 triangles (erreur 0,000646) avec UV et normales conserves, 7 570 sommets, quantification KHR_mesh_quantization et textures 512 px JPEG ; GLB 220 420 octets, gzip 161,3 Ko | budget reel CI mesure a 4 308,0 Ko d objets (l audit hors accessoires Kenney sous-estimait de 128 Ko) ; enveloppe Objets 3D portee de 4 200 a 4 400 Ko gzip et total servi de 14 300 a 14 500 Ko, marge 92 Ko, autres enveloppes inchangees ; ancien comptoir 17,1 Ko gzip |
+| Pose et poste | modele pose a `fond + 0,28 m` pour degager le mur, collider ajuste a 1,90 x 0,904 x 0,64 m ; ecran et clavier reduits a 0,8 dans la cuvette basse gauche a 0,629 m, entierement hors du rebord a 0,904 m ; repere interactif du poste de Lea aligne sur l ecran, Lea recentree devant ce poste | `campus.ts`, `npc.ts` |
+| Validation | retrait de l ancien comptoir et ajout du nouveau approuves separement, journal `revue_objets` | deux lignes datees du 30 decembre 2026 |
+
+Les mesures finales, la verification, l e2e, la publication Pages et la fumee de production sont attestes par la CI de la branche puis de main.
