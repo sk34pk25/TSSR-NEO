@@ -89,8 +89,8 @@ Kuutti Siitonen), potted_plant_02
 wall_clock (PierreB3D), 
 painted_wooden_bench (Kirill Sannikov), street_lamp_01 (Josh Dean).
 
-**Poly Pizza, CC0 1.0** — https://poly.pizza : Reception Desk et Pine Tree
-(Quaternius), PC Tower (CreativeTrio).
+**Poly Pizza, CC0 1.0** — https://poly.pizza : Pine Tree (Quaternius), PC Tower
+(CreativeTrio).
 
 **Poly Pizza, CC-BY 3.0** (https://creativecommons.org/licenses/by/3.0/),
 attribution obligatoire, modifications indiquees ci-dessus :
@@ -126,6 +126,14 @@ source https://mint.gg/free-3d-models/wooden-office-desk ; genere par Mint Model
 attribution non requise, credit conserve. Geometrie quantifiee et textures 512 px.
 L ancien SchoolDesk_01 (Ethan Place, Poly Haven) n est plus servi. Shelf_01
 (Gabriel Radic) est retire du registre : il n etait place dans aucune salle.
+
+Comptoir d accueil, valide le 30 decembre 2026 : Reception Desk, Mint Modeler
+(Mint), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), source
+https://mint.gg/free-3d-models/reception-desk ; genere par Mint Modeler,
+attribution non requise, credit conserve. Geometrie simplifiee par meshoptimizer
+de 19 574 a 8 000 triangles (erreur 0,000646) avec UV et normales conserves,
+quantification KHR_mesh_quantization et textures 512 px en JPEG. L ancien Counter
+Straight (Quaternius, Poly Pizza) n est plus servi.
 
 Plantes et decoration, validees separement le 30 decembre 2026, Poly Haven CC0 1.0 :
 potted_plant_01 (Rico Cilliers) pour six pots hauts (accueil, espace personnel,
