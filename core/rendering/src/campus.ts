@@ -1094,16 +1094,16 @@ function amenagement(zone: CampusZone): Piece {
   );
 
   /** Plante en pot modelisee, avec une echelle variable. */
-  const plantes = (positions: readonly Vec3[]): Piece =>
+  const plantes = (positions: readonly Vec3[], haute = false): Piece =>
     objet(
-      `${zone.id}-plante`,
-      'plante-pot',
+      `${zone.id}-${haute ? 'plante-haute' : 'plante'}`,
+      haute ? 'plante-pot-01' : 'plante-pot',
       varier(
         positions.map((position) => ({ position })),
         rng,
-        { decalage: 0.07, rotation: Math.PI, echelle: 0.14 },
+        { decalage: 0.07, rotation: Math.PI, echelle: haute ? 0.08 : 0.14 },
       ),
-      { kind: 'cylinder', radius: 0.35, height: 0.84 },
+      { kind: 'cylinder', radius: haute ? 0.42 : 0.35, height: haute ? 1.336 : 0.84 },
       MATERIALS.feuillage,
     );
 
@@ -1172,7 +1172,7 @@ function amenagement(zone: CampusZone): Piece {
         plantes([
           [gauche + 0.55, 0, cz - versCouloir * 1.2],
           [droite - 0.55, 0, fond + versCouloir * 0.55],
-        ]),
+        ], true),
         accessoires(zone.id, rng, [
           [droite - 1.95, 0.43, cz + versCouloir * 0.6],
           [gauche + 0.4, 0, cz + versCouloir * 1.1],
@@ -1463,13 +1463,13 @@ function amenagement(zone: CampusZone): Piece {
         plantes([
           [droite - 0.55, 0, fond + versCouloir * 0.55],
           [droite - 0.55, 0, cz + versCouloir * 2],
-        ]),
+        ], true),
         accessoires(zone.id, rng, [[cx + 0.3, 0.4, fond + versCouloir * 0.55]]),
         objet(
           `${zone.id}-cadre`,
-          'cadre-affiche',
+          'cadre-aquarelle',
           [{ position: [droite - 0.07, 1.35, cz - versCouloir * 0.6], yaw: -Math.PI / 2 }],
-          { kind: 'box', size: [0.59, 0.841, 0.03] },
+          { kind: 'box', size: [0.752, 0.5, 0.033] },
           MATERIALS.boisFonce,
           { sansCollider: true },
         ),
@@ -2617,13 +2617,27 @@ function couloir(minX: number, maxX: number): Piece {
    * se fait a l accueil).
    */
   const mobilier = fusionner(
+    // Valide le 30 decembre 2026 : les deux extremites passent a la plante
+    // haute, les deux pots intermediaires restent Potted Plant 02.
+    objet(
+      'corridor-plante-haute',
+      'plante-pot-01',
+      varier(
+        [
+          { position: [minX + 0.85, 0, -CORRIDOR_HALF + 0.55] },
+          { position: [maxX - 0.85, 0, CORRIDOR_HALF - 0.55] },
+        ],
+        rng,
+        { decalage: 0.05, rotation: Math.PI, echelle: 0.08 },
+      ),
+      { kind: 'cylinder', radius: 0.42, height: 1.336 },
+      MATERIALS.feuillage,
+    ),
     objet(
       'corridor-plante',
       'plante-pot',
       varier(
         [
-          { position: [minX + 0.85, 0, -CORRIDOR_HALF + 0.55] },
-          { position: [maxX - 0.85, 0, CORRIDOR_HALF - 0.55] },
           // Lot B : bord de l embrasure des bureaux -> trumeau plein.
           { position: [-12, 0, -CORRIDOR_HALF + 0.55] },
           { position: [8.6, 0, CORRIDOR_HALF - 0.55] },
@@ -2650,17 +2664,17 @@ function couloir(minX: number, maxX: number): Piece {
     ),
     objet(
       'corridor-cadre-a',
-      'cadre-affiche',
+      'cadre-aquarelle',
       [{ position: [-12.25, 1.35, -CORRIDOR_HALF + 0.07], yaw: 0 }],
-      { kind: 'box', size: [0.59, 0.841, 0.03] },
+      { kind: 'box', size: [0.752, 0.5, 0.033] },
       MATERIALS.boisFonce,
       { sansCollider: true },
     ),
     objet(
       'corridor-cadre-b',
-      'cadre-affiche',
+      'cadre-aquarelle',
       [{ position: [10.25, 1.35, CORRIDOR_HALF - 0.07], yaw: Math.PI }],
-      { kind: 'box', size: [0.59, 0.841, 0.03] },
+      { kind: 'box', size: [0.752, 0.5, 0.033] },
       MATERIALS.boisFonce,
       { sansCollider: true },
     ),
