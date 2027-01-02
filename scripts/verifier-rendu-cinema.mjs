@@ -11,7 +11,10 @@
  *  - force (defaut) : le parametre ?cinema=force installe la chaine sur le
  *    profil logiciel tel quel (image de petite taille interne, rapide) ;
  *  - simule : le moteur croit parler a une carte graphique modeste et applique
- *    donc son profil habituel ; les pixels restent dessines par le processeur.
+ *    donc son profil materiel (performance, anticrenelage actif). Le palier
+ *    performance eteint la chaine par defaut et la degradation dynamique la
+ *    couperait : ?cinema=force la maintient allumee pour verifier son rendu a
+ *    ce palier. Les pixels restent dessines par le processeur.
  *
  * Ce n est pas une preuve de fluidite sur une vraie carte graphique :
  * seulement celle que les shaders compilent et que l image sort.
@@ -182,7 +185,9 @@ async function capturer(nom) {
 }
 
 const adresse = new URL(BASE);
-if (MODE === 'force') adresse.searchParams.set('cinema', 'force');
+// Les deux modes forcent la chaine : en simule, le palier performance l eteint
+// par defaut et la degradation dynamique (cadence logicielle basse) la couperait.
+if (MODE === 'force' || MODE === 'simule') adresse.searchParams.set('cinema', 'force');
 adresse.hash = '#/campus';
 await page.goto(adresse.toString(), { waitUntil: 'domcontentloaded', timeout: 120000 });
 
@@ -271,7 +276,7 @@ const motsSensibles = /cinema|etalonnage|shader/i;
 for (const texte of rapport.erreurs) rapport.anomalies.push(`erreur console : ${texte}`);
 for (const texte of rapport.erreursPage) rapport.anomalies.push(`erreur de page : ${texte}`);
 for (const texte of rapport.avertissements) {
-  // SwiftShader signale une Â« GPU stall due to ReadPixels Â» a chaque capture :
+  // SwiftShader signale une « GPU stall due to ReadPixels » a chaque capture :
   // c est le prix de la lecture d image, pas un defaut du rendu.
   if (/GL Driver Message/.test(texte)) continue;
   if (motsSensibles.test(texte)) rapport.anomalies.push(`avertissement : ${texte}`);
