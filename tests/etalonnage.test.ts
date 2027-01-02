@@ -219,8 +219,10 @@ describe('vignettage, aberration chromatique et grain', () => {
     expect(FORCE_GRAIN).toBeLessThan(0.06);
   });
 
-  it('expose une valeur d exposition superieure a un pour retrouver la brillance d avant', () => {
-    expect(EXPOSITION_CINEMA).toBeGreaterThan(1);
-    expect(EXPOSITION_CINEMA).toBeLessThan(2);
+  it('expose une valeur mesuree pour retrouver la brillance d avant', () => {
+    // Les captures du 2027-01-02 ont montre qu au-dela (1,3 essaye d abord)
+    // toute la scene partait au blanc : AgX place deja les tons moyens haut.
+    expect(EXPOSITION_CINEMA).toBeGreaterThan(0.03);
+    expect(EXPOSITION_CINEMA).toBeLessThan(0.2);
   });
 });
