@@ -21,9 +21,10 @@ export const PLAFOND_AVANT_BLOOM = 60;
  * Mesuree sur les captures du 2027-01-02 : la ou AgX place les tons moyens
  * (autour de 0,5 pour un gris a 18 %), l ancien rendu direct ACES reste deux
  * a trois fois plus sombre. Au-dela d environ 0,1, toute la scene part au
- * blanc et les luminaires sont brules.
+ * blanc et les luminaires sont brules. 0,09 est retenu apres une seconde
+ * capture : les demi-teintes se rapprochent du rendu direct sans le bruler.
  */
-export const EXPOSITION_CINEMA = 0.07;
+export const EXPOSITION_CINEMA = 0.09;
 
 /** Taille de la LUT 3D (grains par axe). */
 export const TAILLE_LUT = 17;
