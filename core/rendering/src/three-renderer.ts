@@ -1254,6 +1254,13 @@ export class ThreeRenderer implements Renderer3D {
   private chaine: ChaineCinema | undefined;
   /** Etat de la touche G : etalonnage coupe ou actif. */
   private etalonnageActif = true;
+  /**
+   * Mise au point du rendu : le parametre d adresse `?cinema=force` installe la
+   * chaine meme en rendu logiciel ou en profil performance, pour que les
+   * captures automatisees exercent les vrais shaders. Sans lui, rien ne change.
+   */
+  private readonly cinemaForce =
+    typeof location !== 'undefined' && new URLSearchParams(location.search).get('cinema') === 'force';
 
   private transition:
     { from: CameraState; to: CameraState; startedAt: number; durationMs: number } | undefined;
@@ -1312,6 +1319,12 @@ export class ThreeRenderer implements Renderer3D {
     this.activerChaine();
   }
 
+  /** La chaine est-elle permise par le profil, ou forcee pour la mise au point ? */
+  private chainePermise(): boolean {
+    if (this.cinemaForce) return true;
+    return this.profile.quality !== 'performance' && !this.profile.renduLogiciel;
+  }
+
   /**
    * Installe la chaine de post-traitement cinema. En profil performance ou en
    * rendu logiciel, le rendu direct reste la regle : la chaine ajoute
@@ -1319,7 +1332,7 @@ export class ThreeRenderer implements Renderer3D {
    */
   private activerChaine(): void {
     if (this.chaine || !this.renderer || !this.canvas) return;
-    if (this.profile.quality === 'performance' || this.profile.renduLogiciel) return;
+    if (!this.chainePermise()) return;
     const taille = new THREE.Vector2();
     this.renderer.getDrawingBufferSize(taille);
     try {
@@ -2692,11 +2705,12 @@ export class ThreeRenderer implements Renderer3D {
         }
       });
     }
-    if (this.chaine && (profile.quality === 'performance' || profile.renduLogiciel)) {
+    const permise = this.chainePermise();
+    if (this.chaine && !permise) {
       this.chaine.liberer();
       this.chaine = undefined;
       if (this.renderer) this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    } else if (!this.chaine && profile.quality !== 'performance' && !profile.renduLogiciel) {
+    } else if (!this.chaine && permise) {
       this.activerChaine();
     }
     this.traiterModelesEnAttente();
