@@ -15,3 +15,4 @@ export * from './hardware-scene.ts';
 export * from './camera-controller.ts';
 export * from './portes.ts';
 export * from './vivacite.ts';
+export * from './etalonnage.ts';
