@@ -15,6 +15,8 @@ export const workspacePackages: Record<string, string> = {
   '@tssr/rendering': 'core/rendering/src/index.ts',
   // Sous-chemin dedie : il permet de charger le moteur graphique paresseusement.
   '@tssr/rendering/three': 'core/rendering/src/three-renderer.ts',
+  // Calculs d etalonnage, sans Three.js : testables seuls et jamais dans le bloc initial.
+  '@tssr/rendering/etalonnage': 'core/rendering/src/etalonnage.ts',
   '@tssr/sync': 'core/sync/src/index.ts',
   '@tssr/permissions': 'core/permissions/src/index.ts',
   '@tssr/audio': 'core/audio/src/index.ts',
