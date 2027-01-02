@@ -16,6 +16,7 @@ import {
 } from './vivacite.ts';
 import { degradeProfile, type QualityProfile } from './capabilities.ts';
 import { horizonFromBackground, skyGradient } from './sky.ts';
+import { ChaineCinema } from './post-traitement.ts';
 import {
   easeInOut,
   lerpVec3,
@@ -1249,6 +1250,17 @@ export class ThreeRenderer implements Renderer3D {
   private coutsRendu: number[] = [];
   private derniereDegradation = 0;
   private ombreARefaire = true;
+  /** Chaine de post-traitement cinema ; absente si le GPU ou le profil ne la permettent pas. */
+  private chaine: ChaineCinema | undefined;
+  /** Etat de la touche G : etalonnage coupe ou actif. */
+  private etalonnageActif = true;
+  /**
+   * Mise au point du rendu : le parametre d adresse `?cinema=force` installe la
+   * chaine meme en rendu logiciel ou en profil performance, pour que les
+   * captures automatisees exercent les vrais shaders. Sans lui, rien ne change.
+   */
+  private readonly cinemaForce =
+    typeof location !== 'undefined' && new URLSearchParams(location.search).get('cinema') === 'force';
 
   private transition:
     { from: CameraState; to: CameraState; startedAt: number; durationMs: number } | undefined;
@@ -1304,6 +1316,68 @@ export class ThreeRenderer implements Renderer3D {
     this.scene.environmentIntensity = 0.5;
     pmrem.dispose();
     this.resize();
+    this.activerChaine();
+  }
+
+  /** La chaine est-elle permise par le profil, ou forcee pour la mise au point ? */
+  private chainePermise(): boolean {
+    if (this.cinemaForce) return true;
+    return this.profile.quality !== 'performance' && !this.profile.renduLogiciel;
+  }
+
+  /**
+   * Installe la chaine de post-traitement cinema. En profil performance ou en
+   * rendu logiciel, le rendu direct reste la regle : la chaine ajoute
+   * plusieurs passes plein ecran.
+   */
+  private activerChaine(): void {
+    if (this.chaine || !this.renderer || !this.canvas) return;
+    if (!this.chainePermise()) return;
+    const taille = new THREE.Vector2();
+    this.renderer.getDrawingBufferSize(taille);
+    try {
+      this.chaine = new ChaineCinema(
+        this.renderer,
+        Math.max(2, Math.round(taille.x)),
+        Math.max(2, Math.round(taille.y)),
+        this.profile.antialias,
+      );
+      this.renderer.toneMapping = THREE.NoToneMapping;
+    } catch (erreur) {
+      console.warn('Chaine cinema indisponible :', erreur);
+      this.chaine = undefined;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    }
+  }
+
+  /**
+   * Dessine une image a travers la chaine cinema. Renvoie faux si la chaine
+   * est absente, coupee par la touche G ou vient d echouer : le moteur rend
+   * alors directement la scene, comme avant.
+   */
+  private peindreImage(): boolean {
+    const renderer = this.renderer;
+    const chaine = this.chaine;
+    if (!renderer || !chaine || !this.etalonnageActif) return false;
+    try {
+      chaine.rendre(this.scene, this.camera, performance.now() / 1000);
+      return true;
+    } catch (erreur) {
+      console.warn('Etalonnage cinema desactive :', erreur);
+      this.chaine = undefined;
+      chaine.liberer();
+      renderer.setRenderTarget(null);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      return false;
+    }
+  }
+
+  /** Touche G : coupe et remet l etalonnage, pour comparer avec l image d avant. */
+  setEtalonnage(actif: boolean): void {
+    this.etalonnageActif = actif;
+    if (!this.renderer || !this.chaine) return;
+    this.renderer.setRenderTarget(null);
+    this.renderer.toneMapping = actif ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
   }
 
   /** Ombres selon le profil : reelles si demandees, blob sinon (voir habiller). */
@@ -2631,6 +2705,14 @@ export class ThreeRenderer implements Renderer3D {
         }
       });
     }
+    const permise = this.chainePermise();
+    if (this.chaine && !permise) {
+      this.chaine.liberer();
+      this.chaine = undefined;
+      if (this.renderer) this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    } else if (!this.chaine && permise) {
+      this.activerChaine();
+    }
     this.traiterModelesEnAttente();
     this.resize();
   }
@@ -2652,6 +2734,11 @@ export class ThreeRenderer implements Renderer3D {
     renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    if (this.chaine) {
+      const taille = new THREE.Vector2();
+      renderer.getDrawingBufferSize(taille);
+      this.chaine.redimensionner(Math.max(2, Math.round(taille.x)), Math.max(2, Math.round(taille.y)));
+    }
   }
 
   setPause(pause: boolean): void {
@@ -2714,7 +2801,7 @@ export class ThreeRenderer implements Renderer3D {
         this.ombreARefaire = false;
       }
       const debutRendu = performance.now();
-      this.renderer?.render(this.scene, this.camera);
+      if (!this.peindreImage()) this.renderer?.render(this.scene, this.camera);
       const cout = performance.now() - debutRendu;
       this.coutsRendu.push(cout);
       if (this.coutsRendu.length > 60) this.coutsRendu.shift();
@@ -3080,6 +3167,8 @@ export class ThreeRenderer implements Renderer3D {
     this.objects.clear();
     this.pilotes.clear();
     this.highlighted.clear();
+    this.chaine?.liberer();
+    this.chaine = undefined;
     this.renderer?.dispose();
     this.renderer?.forceContextLoss();
     this.renderer = undefined;

@@ -325,6 +325,8 @@ export interface Renderer3D {
   stop(): void;
   /** Suspend le dessin (un poste Linux ouvert a besoin du processeur). */
   setPause?(pause: boolean): void;
+  /** Coupe ou remet l etalonnage cinema (touche G). */
+  setEtalonnage?(actif: boolean): void;
   pick(clientX: number, clientY: number): PickHit | undefined;
   /** Projette un point de la scene en coordonnees d ecran, pour l habillage DOM. */
   project(position: Vec3): { x: number; y: number; visible: boolean };

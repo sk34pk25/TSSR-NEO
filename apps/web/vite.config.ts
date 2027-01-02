@@ -36,6 +36,10 @@ export default defineConfig({
           // Les modules d apparence importent Three.js : ils restent dans le
           // meme bloc paresseux que le moteur, jamais dans le coeur initial.
           if (id.includes('apparence-personnages')) return undefined;
+          // La chaine cinema et ses calculs appartiennent au meme bloc paresseux
+          // que le moteur : sans cette exception, tout /core/ part dans le bloc
+          // simulation, charge initialement, et entraine Three.js avec lui.
+          if (id.includes('post-traitement') || id.includes('etalonnage')) return undefined;
           // Le coeur reste leger : la simulation et les modules sont charges a part.
           if (id.includes('/simulation/') || id.includes('/core/')) return 'simulation';
           if (id.includes('node_modules/react')) return 'react';

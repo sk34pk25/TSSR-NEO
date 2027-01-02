@@ -1,0 +1,73 @@
+name: Rendu cinema (mise au point)
+
+# Verifie la chaine d etalonnage cinema dans le navigateur d integration, qui
+# dessine en rendu logiciel : le forcage (`?cinema=force`) la rallume pour que
+# les vrais shaders soient compiles et que les captures sortent. Ne remplace
+# pas une mesure sur carte graphique : voir docs/verification-rendu.md.
+
+on:
+  push:
+    branches: [feat/etalonnage-cinema]
+    paths:
+      - core/rendering/src/**
+      - apps/web/src/**
+      - scripts/verifier-rendu-cinema.mjs
+      - .github/workflows/rendu-cinema.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rendu-cinema-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rendu-cinema:
+    name: Rendu cinema force (rendu logiciel)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Installer les dependances
+        run: npm ci --cache .npm-ci-cache
+
+      - name: Installer le navigateur de test
+        run: npx playwright install --with-deps chromium
+
+      - name: Construction de production
+        run: npm run build
+
+      - name: Rendu cinema force sur le profil logiciel
+        run: node scripts/verifier-rendu-cinema.mjs
+        env:
+          OUT: reports/rendu-cinema/force
+
+      - name: Rendu cinema simule sur le profil d une machine modeste
+        id: simule
+        continue-on-error: true
+        run: node scripts/verifier-rendu-cinema.mjs
+        env:
+          TSSR_CINEMA_MODE: simule
+          OUT: reports/rendu-cinema/simule
+
+      - name: Conserver les captures et le rapport
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendu-cinema
+          path: reports/rendu-cinema/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Signaler un echec du profil simule
+        if: steps.simule.outcome == 'failure'
+        run: |
+          echo "Le profil simule a echoue : voir ses captures et son rapport."
+          exit 1
