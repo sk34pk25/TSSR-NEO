@@ -105,7 +105,8 @@ uniform vec2 uResolution;
 uniform float uTemps;
 ${PROPRETE}
 
-vec3 agx(vec3 couleur) {
+vec3 agx(vec3 couleur, float exposition) {
+  float echelle = exposition / 0.6;
   const mat3 entree = mat3(
     0.842479062253094, 0.0423282422610123, 0.0423756549057051,
     0.0784335999999992, 0.878468636469772, 0.0784336,
@@ -116,7 +117,7 @@ vec3 agx(vec3 couleur) {
     -0.016493938717834573, -0.016493938717834257, 1.2519364065950405);
   const float evMin = -12.47393;
   const float evMax = 4.026069;
-  couleur = entree * couleur;
+  couleur = entree * (couleur * echelle);
   couleur = clamp(log2(max(couleur, vec3(1e-8))), evMin, evMax);
   couleur = (couleur - evMin) / (evMax - evMin);
   vec3 x2 = couleur * couleur;
@@ -182,8 +183,8 @@ void main() {
   vec3 n4 = propre(texture2D(tN4, vUv).rgb);
   vec3 bloom = n0 * uPoidsBloom[0] + n1 * uPoidsBloom[1] + n2 * uPoidsBloom[2] + n3 * uPoidsBloom[3] + n4 * uPoidsBloom[4];
 
-  vec3 lumiere = (scene + bloom * uBloom) * uExposition;
-  vec3 aff = versSrgb(agx(lumiere));
+  vec3 lumiere = scene + bloom * uBloom;
+  vec3 aff = versSrgb(agx(lumiere, uExposition));
   aff = lireLut(aff);
 
   vec3 courbe = aff * aff * (3.0 - 2.0 * aff);
@@ -303,9 +304,9 @@ export class ChaineCinema {
         tLut: { value: this.lut },
         uLutTaille: { value: TAILLE_LUT },
         uExposition: { value: EXPOSITION_CINEMA },
-        uBloom: { value: 0.9 },
-        uHalo: { value: 0.12 },
-        uTrainee: { value: 0.55 },
+        uBloom: { value: 0.5 },
+        uHalo: { value: 0.06 },
+        uTrainee: { value: 0.035 },
         uLongueur: { value: 130 },
         uVignette: { value: FORCE_VIGNETTAGE },
         uGrain: { value: FORCE_GRAIN },
