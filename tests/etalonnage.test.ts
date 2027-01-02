@@ -19,7 +19,7 @@ import {
   poidsFlou,
   teinteCinema,
   vignettage,
-} from '@tssr/rendering';
+} from '@tssr/rendering/etalonnage';
 
 const proche = (a: number, b: number, marge = 1e-6): void => {
   expect(Math.abs(a - b)).toBeLessThan(marge);
