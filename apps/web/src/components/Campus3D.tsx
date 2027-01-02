@@ -280,6 +280,8 @@ export function Campus3D({
    * donc active jusqu a la prochaine image, puis est relachee.
    */
   const touchesVuesRef = useRef<Set<string>>(new Set());
+  /** Touche G : etalonnage cinema actif par defaut. */
+  const etalonnageRef = useRef(true);
   const aRelacherRef = useRef<Set<string>>(new Set());
   const rafRef = useRef<number | undefined>(undefined);
   const draggingRef = useRef(false);
@@ -954,6 +956,12 @@ export function Campus3D({
       if (event.code === commandesRef.current.interagir && aPorteeRef.current) {
         event.preventDefault();
         ouvrirAPortee();
+        return;
+      }
+      if (event.code === 'KeyG' && !event.repeat) {
+        const actif = !etalonnageRef.current;
+        etalonnageRef.current = actif;
+        rendererRef.current?.setEtalonnage?.(actif);
         return;
       }
       aRelacherRef.current.delete(event.code);
