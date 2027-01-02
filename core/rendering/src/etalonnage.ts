@@ -15,14 +15,27 @@ export type Rgb = readonly [number, number, number];
 /** Borne haute, en lumiere lineaire, de tout pixel avant le bloom. */
 export const PLAFOND_AVANT_BLOOM = 60;
 
-/** Exposition appliquee avant la courbe de reponse. */
-export const EXPOSITION_CINEMA = 1.3;
+/**
+ * Exposition appliquee avant la courbe de reponse.
+ *
+ * Mesuree sur les captures du 2027-01-02 : la ou AgX place les tons moyens
+ * (autour de 0,5 pour un gris a 18 %), l ancien rendu direct ACES reste deux
+ * a trois fois plus sombre. Au-dela d environ 0,1, toute la scene part au
+ * blanc et les luminaires sont brules.
+ */
+export const EXPOSITION_CINEMA = 0.07;
 
 /** Taille de la LUT 3D (grains par axe). */
 export const TAILLE_LUT = 17;
 
-/** Force de la courbe en S, de 0 (aucune) a 1 (ecrasante). */
-export const FORCE_COURBE_S = 0.42;
+/**
+ * Force de la courbe en S, de 0 (aucune) a 1 (ecrasante).
+ *
+ * AgX, concu pour garder les hautes lumieres, est plat par nature : sans une
+ * courbe en S franche, les captures sortent delavees. 0,85 est le reglage
+ * qui redonne du mordant aux demi-teintes sans boucher les ombres.
+ */
+export const FORCE_COURBE_S = 0.85;
 
 /** Assombrissement des bords : 0 aucun, 1 bords noirs. */
 export const FORCE_VIGNETTAGE = 0.34;
@@ -293,7 +306,9 @@ export function construireLUT3D(taille = TAILLE_LUT): Uint8Array<ArrayBuffer> {
   for (let b = 0; b < n; b += 1) {
     for (let g = 0; g < n; g += 1) {
       for (let r = 0; r < n; r += 1) {
-        const c = noteCinema(r / (n - 1), g / (n - 1), b / (n - 1));
+        // La LUT ne porte que la teinte : la courbe en S est appliquee une
+        // seule fois par la chaine, apres lecture de la LUT.
+        const c = teinteCinema(r / (n - 1), g / (n - 1), b / (n - 1));
         const x = r + b * n;
         const y = g;
         const base = (y * (n * n) + x) * 4;
