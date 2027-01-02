@@ -146,10 +146,13 @@ const EV_MIN = -12.47393;
 const EV_MAX = 4.026069;
 
 function appliquer(matrice: readonly Rgb[], c: Rgb): [number, number, number] {
+  const ligne0 = matrice[0] ?? [0, 0, 0];
+  const ligne1 = matrice[1] ?? [0, 0, 0];
+  const ligne2 = matrice[2] ?? [0, 0, 0];
   return [
-    (matrice[0][0] ?? 0) * c[0] + (matrice[0][1] ?? 0) * c[1] + (matrice[0][2] ?? 0) * c[2],
-    (matrice[1][0] ?? 0) * c[0] + (matrice[1][1] ?? 0) * c[1] + (matrice[1][2] ?? 0) * c[2],
-    (matrice[2][0] ?? 0) * c[0] + (matrice[2][1] ?? 0) * c[1] + (matrice[2][2] ?? 0) * c[2],
+    (ligne0[0] ?? 0) * c[0] + (ligne0[1] ?? 0) * c[1] + (ligne0[2] ?? 0) * c[2],
+    (ligne1[0] ?? 0) * c[0] + (ligne1[1] ?? 0) * c[1] + (ligne1[2] ?? 0) * c[2],
+    (ligne2[0] ?? 0) * c[0] + (ligne2[1] ?? 0) * c[1] + (ligne2[2] ?? 0) * c[2],
   ];
 }
 
@@ -284,9 +287,9 @@ export function noteCinema(r: number, g: number, b: number): [number, number, nu
  * largeur = TAILLE * TAILLE (rouge puis tranche de bleu), hauteur = vert.
  * Filtrage au plus proche : la chaine interpole elle-meme les huit coins.
  */
-export function construireLUT3D(taille = TAILLE_LUT): Uint8Array {
+export function construireLUT3D(taille = TAILLE_LUT): Uint8Array<ArrayBuffer> {
   const n = taille;
-  const donnees = new Uint8Array(n * n * n * 4);
+  const donnees = new Uint8Array(new ArrayBuffer(n * n * n * 4));
   for (let b = 0; b < n; b += 1) {
     for (let g = 0; g < n; g += 1) {
       for (let r = 0; r < n; r += 1) {
