@@ -278,7 +278,10 @@ export function teinteCinema(r: number, g: number, b: number): [number, number, 
   }
 
   // 4. Noirs profonds mais ouverts : legere remission, jamais 0 absolu.
-  const remission = 0.012;
+  // 0,04 et non 0,012 : la courbe en S ensuite ecrase les valeurs tres
+  // basses ; il faut cette reserve pour que le noir pur reste au-dessus
+  // de 0,005 a l affichage (test « ouvre les noirs sans les boucher »).
+  const remission = 0.04;
   rr = remission + rr * (1 - remission);
   gg = remission + gg * (1 - remission);
   bb = remission + bb * (1 - remission);
